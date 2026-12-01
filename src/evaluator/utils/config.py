@@ -84,6 +84,8 @@ class VisualiseConfig(_Section):
     contour_linewidth: float = Field(..., description='Line width for contour overlays (px)')
     label_fontsize: int = Field(..., description='Font size for component text annotations')
     figure_dpi: int = Field(..., description='Output image resolution (dpi)')
+    diameter_column: str = Field('equiv_diameter_nm', description='Analyse CSV column drawn as the diameter overlay')
+    export_scale: float = Field(3.0, gt=0, description='Export resolution as a multiple of the on-screen figure')
     max_workers: int | None = Field(None, description='Maximum parallel worker processes for batch input (default: CPU count)')
 
 

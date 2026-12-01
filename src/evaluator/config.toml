@@ -65,4 +65,6 @@ alpha_fill = 0.35               # opacity of filled overlay regions
 contour_linewidth = 1.0         # line width for contour overlays
 label_fontsize = 6              # font size for component label text annotations
 figure_dpi = 300                # output image resolution in dots per inch
+diameter_column = "equiv_diameter_nm"  # analyse CSV column drawn as the diameter overlay
+export_scale = 3.0              # export resolution as a multiple of the on-screen figure
 max_workers = 0
