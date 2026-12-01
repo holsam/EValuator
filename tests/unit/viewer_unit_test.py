@@ -561,3 +561,12 @@ class TestResolvePort:
         free = s.getsockname()[1]
         s.close()  # closed before probe -> nothing listening
         assert dispatchutil.resolve_port(free) == free
+
+class TestTomoStemGzip:
+    @pytest.mark.parametrize('name, expected', [
+        ('x_labelled.mrc.gz', 'x'),
+        ('x.mrc.gz', 'x'),
+        ('/data/x_labelled.mrc.gz', 'x'),
+    ])
+    def test_tomo_stem_strips_mrc_gz(self, name, expected):
+        assert stemutil.tomo_stem(name) == expected

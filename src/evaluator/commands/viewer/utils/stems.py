@@ -31,6 +31,5 @@ def tomo_stem(name: str) -> str:
     Returns stem of tomogram file/path with all known suffixes removed
     '''
     stem = name.replace('\\', '/').rsplit('/', 1)[-1]
-    if stem.endswith(('.mrc', '.csv', '.json')):
-        stem = stem.rsplit('.', 1)[0]
+    stem = re.sub(r'\.(?:mrc\.gz|mrc|csv|json)$', '', stem)
     return _STRIP_RE.sub('', stem)
