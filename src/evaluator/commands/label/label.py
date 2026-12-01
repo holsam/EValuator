@@ -28,6 +28,19 @@ from evaluator.commands.label.utils.geometric_proxies import estimateCentroidRad
 from evaluator.commands.label.utils.merge import findMergeGroups, applyMerges
 
 # ====================
+# Define function: labelDtype
+# ====================
+def labelDtype(labelled: numpy.ndarray) -> type:
+    '''
+    Smallest MRC-writable dtype that holds every label value (uint16 unless labels exceed 65535).
+    '''
+    # float32 fallback keeps very large label counts correct; real data never reaches it
+    if labelled.size == 0 or int(labelled.max()) <= numpy.iinfo(numpy.uint16).max:
+        return numpy.uint16
+    lg.debug(f"label | Label values exceed uint16, writing float32")
+    return numpy.float32
+
+# ====================
 # Define command: label
 # ====================
 def label_batch(input_path, output, max_workers=None, **overrides) -> None:
@@ -135,7 +148,7 @@ def label_components(
 
     # Write labelled MRC
     lg.debug(f"label | Writing labelled MRC to {out_file.name}...")
-    mrcutil.writeMRCFile(labelled.astype(numpy.float32), voxel_size_nm, out_file)
+    mrcutil.writeMRCFile(labelled.astype(labelDtype(labelled)), voxel_size_nm, out_file)
     lg.info(f"label | Finished labelling.")
 
     # Write per-file exclusion tally (visible at warning for non-interactive batch runs)

@@ -146,3 +146,23 @@ class TestApplyMerges:
         vol[0, 0, 0] = 1
         merged = applyMerges(vol, [[1]])
         assert np.array_equal(merged, vol)
+# -- Define labelled dtype test ----------
+class TestLabelDtype:
+    def test_small_label_values_use_uint16(self):
+        """Labels within uint16 range are written as uint16."""
+        from evaluator.commands.label.label import labelDtype
+        labelled = np.zeros((4, 4, 4), dtype=np.int32)
+        labelled[1, 1, 1] = 3
+        assert labelDtype(labelled) is np.uint16
+
+    def test_label_above_65535_falls_back_to_float32(self):
+        """A label of 70000 cannot fit uint16, so float32 is used."""
+        from evaluator.commands.label.label import labelDtype
+        labelled = np.zeros((4, 4, 4), dtype=np.int32)
+        labelled[0, 0, 0] = 70000
+        assert labelDtype(labelled) is np.float32
+
+    def test_empty_volume_uses_uint16(self):
+        """An empty volume has no labels and must not raise on max()."""
+        from evaluator.commands.label.label import labelDtype
+        assert labelDtype(np.zeros((0, 4, 4), dtype=np.int32)) is np.uint16
