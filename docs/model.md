@@ -38,8 +38,8 @@ Options:
 Global verbosity options (`-v` / `-vv`) are set on the `evaluator` command itself, and should be included before the `model` subcommand:
 
 ```sh
-evaluator -v model evaluator/label/tomo_seg_labelled.mrc
-evaluator -vv model evaluator/label/tomo_seg_labelled.mrc
+evaluator -v model evaluator/label/tomo_seg_labelled.mrc.gz
+evaluator -vv model evaluator/label/tomo_seg_labelled.mrc.gz
 ```
 
 ### Reliability thresholds

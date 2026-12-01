@@ -107,6 +107,7 @@ merge_concentric_centre_frac = 0.25
 maximum_diameter_nm = 500.0
 minimum_diameter_nm = 20.0
 membrane_thickness_nm = 2.6
+compress = true
 max_workers = 0
 
 # Model command default configuration parameters

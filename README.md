@@ -100,7 +100,7 @@ EValuator is structured around a three-step workflow. Each step produces output 
  MemBrain-seg segmentation (.mrc)
            │
            ▼
-    evaluator label                                 →  labelled MRC  (<stem>_labelled.mrc)
+    evaluator label                                 →  labelled MRC  (<stem>_labelled.mrc.gz)
            │
            ├──▶ evaluator analyse                   →  morphology CSV (evaluator-analyse_results.csv)
            │            │   │
@@ -141,13 +141,13 @@ evaluator analyse evaluator/label/ -j 4
 evaluator label tomo_seg.mrc
 
 # Fit least-squares models to the labelled EVs (in parallel with Step 2)
-evaluator model evaluator/label/tomo_seg_labelled.mrc
+evaluator model evaluator/label/tomo_seg_labelled.mrc.gz
 
 # Step 2: run the morphological analysis pipeline on the labelled MRC
-evaluator analyse evaluator/label/tomo_seg_labelled.mrc
+evaluator analyse evaluator/label/tomo_seg_labelled.mrc.gz
 
 # Step 3: overlay identified EVs onto the original tomogram
-evaluator visualise overlay tomo.mrc evaluator/label/tomo_seg_labelled.mrc \
+evaluator visualise overlay tomo.mrc evaluator/label/tomo_seg_labelled.mrc.gz \
     -c evaluator/analyse/evaluator-analyse_results.csv
 
 # Optionally: generate summary plots from analyse (and/or model) output

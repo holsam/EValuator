@@ -28,6 +28,7 @@ Options:
   --min-arc-coverage FLOAT  Override configuration minimum arc coverage parameter for this run.
   --min-diameter FLOAT      Override configuration minimum diameter parameter for this run.
   --max-diameter FLOAT      Override configuration maximum diameter parameter for this run.
+  --no-compress             Write the labelled MRC uncompressed (.mrc) instead of gzip (.mrc.gz).
   -h, --help                Show this message and exit.
 
 Batch Options:
@@ -52,6 +53,9 @@ After merging, each component's coverage of the surface of its best-fit sphere i
 #### `--min-diameter` and `--max-diameter`
 These options filter components by their equivalent sphere diameter, using the configured membrane thickness to convert diameter to an expected voxel count range. The default range (`20`-`500` nm, set in `config.toml`) is appropriate for typical EV preparations, which include small exosomes (~30-150 nm) through to larger MVB-derived vesicles (~200-500 nm). If no voxel size is present in the input MRC header, this filter is skipped and all components pass.
 
+#### `--no-compress`
+By default the labelled MRC is compressed using gzip (`.mrc.gz`). `--no-compress` writes a plain `.mrc` instead. The default is set by `compress` in `config.toml` under `[label]` (`true`), but the CLI flag will override this. Every EValuator command that reads MRC files accepts both forms.
+
 #### Component merge configuration settings
 The merge step (centroid-proximity and radius-agreement tolerances) is controlled separately via `merge_centre_tol_factor`, `merge_radius_tol_pct`, `merge_concentric_radius_pct` and `merge_concentric_centre_frac` in `config.toml` under `[label]`; there is no CLI override for these. Pairs whose centres are within `merge_concentric_centre_frac` (default a quarter) of the smaller radius but have radii that differ by more than `merge_concentric_radius_pct` are treated as concentric membranes (MVBs, multilamellar vesicles) and are not merged. Concentric pairs with radii differing by less than this fraction are indistinguishable from split fragments, and thus merged to a single component.
 
@@ -61,17 +65,22 @@ The labelled MRC is written in the output directory (default: current working di
 
 ```sh
 # Output naming convention
-{input filename stem}_labelled.mrc
+{input filename stem}_labelled.mrc.gz
 
 # Example: labelling tomo_seg.mrc
+Labelled MRC saved to: evaluator/label/tomo_seg_labelled.mrc.gz
+
+# With --no-compress
 Labelled MRC saved to: evaluator/label/tomo_seg_labelled.mrc
 ```
 
-If a file with this name already exists, a numeric suffix is appended (`tomo_seg_labelled-1.mrc`, and so on).
+If a file with this name already exists, a numeric suffix is appended (`tomo_seg_labelled-1.mrc.gz`, and so on).
 
 ### Labelled MRC format
 
 The output MRC contains one integer value per voxel: `0` for background, and a unique positive integer for each connected membrane component. The voxel size from the input MRC header is preserved in the output header.
+
+Labels are stored as `uint16` (MRC mode 6). If a volume has more than 65535 components, it is written as `float32` (mode 2) instead, so no label is truncated. Gzip compression is applied on top of either dtype. EValuator and `mrcfile` open the `.mrc.gz` file directly.
 
 The integer label assigned to each component in the labelled MRC corresponds directly to the `label` column in the `analyse` CSV output, and to the label values used by `visualise overlay`. This is only guaranteed where the labelled MRC is used as the input to `analyse` and/or `visualise overlay`.
 

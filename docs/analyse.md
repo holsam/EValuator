@@ -3,7 +3,7 @@
 ## Overview
 The `analyse` command runs a morphological analysis pipeline on one or more labelled MRC files produced by [`evaluator label`](label.md), extracting quantitative morphological measurements for each identified EV, and writing these to a CSV file.
 
-The command accepts either a single labelled MRC file or a directory containing multiple labelled MRC files, making it suitable for both single-tomogram analysis and batch HPC workflows. It also accepts binary segmentation masks directly (the volume type is detected automatically), though passing a pre-labelled MRC from `label` is the recommended workflow, as this guarantees consistent integer labels across the `analyse` and `visualise overlay` steps.
+The command accepts either a single labelled MRC file or a directory containing multiple labelled MRC files, plain (`.mrc`) or gzip-compressed (`.mrc.gz`, the default output of `label`), making it suitable for both single-tomogram analysis and batch HPC workflows. It also accepts binary segmentation masks directly (the volume type is detected automatically), though passing a pre-labelled MRC from `label` is the recommended workflow, as this guarantees consistent integer labels across the `analyse` and `visualise overlay` steps.
 
 The pipeline was developed for analysis of isolated EV preparations imaged by cryo-ET, but may be applicable to other membrane-bound structures of comparable scale (10s-100s nm).
 
@@ -46,7 +46,7 @@ Global verbosity options (`-v` / `-vv`) are set on the `evaluator` command itsel
 
 ```sh
 evaluator -v analyse evaluator/label/
-evaluator -vv analyse evaluator/label/tomo_seg_labelled.mrc
+evaluator -vv analyse evaluator/label/tomo_seg_labelled.mrc.gz
 ```
 
 ### Options
