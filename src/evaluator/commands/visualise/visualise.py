@@ -24,7 +24,7 @@ from evaluator.utils import config as confutil
 from evaluator.utils.settings import lg
 from evaluator.utils import mrc as mrcutil
 from evaluator.utils import paths as pathutil
-from evaluator.commands.visualise.utils import display as displayutil
+from evaluator.commands.visualise.utils import render as renderutil
 
 
 def generate_movie(input, output, **overrides):
@@ -51,7 +51,7 @@ def _movie_worker(mrc_path: Path, out_dir: Path, params) -> None:
     is_mask = isMask(mrc_data)
     writers = animation.writers.list()
     fmt = "mp4" if "ffmpeg" in writers else "gif"
-    out_file_mov = pathutil.checkUniqueFileName(out_dir=out_dir, command="visualise", orig_name=mrc_path.stem, vis_out="Zstack-movie", fmt=fmt)
+    out_file_mov = pathutil.checkUniqueFileName(out_dir=out_dir, command="visualise", orig_name=mrcutil.mrc_stem(mrc_path), vis_out="Zstack-movie", fmt=fmt)
     createMovie(data=mrc_data, out_path=out_file_mov, fps=params.fps, is_mask=is_mask, voxel_size_nm=voxel_size_nm)
     printVisualiseSummary(mrc_data, is_mask, voxel_size_nm, out_path_mov=out_file_mov, out_path_iso=None)
 
@@ -78,7 +78,7 @@ def generate_isometric_view(input, output, **overrides):
 def _isoview_worker(mrc_path: Path, out_dir: Path, params) -> None:
     mrc_data, voxel_size_nm = mrcutil.readMRCFile(mrc_path)
     is_mask = isMask(mrc_data)
-    out_file_iso = pathutil.checkUniqueFileName(out_dir=out_dir, command="visualise", orig_name=mrc_path.stem, vis_out="isometric-view", fmt="png")
+    out_file_iso = pathutil.checkUniqueFileName(out_dir=out_dir, command="visualise", orig_name=mrcutil.mrc_stem(mrc_path), vis_out="isometric-view", fmt="png")
     createIsometricView(data=mrc_data, out_path=out_file_iso, downsample=params.downsample, voxel_size_nm=voxel_size_nm)
     printVisualiseSummary(mrc_data, is_mask, voxel_size_nm, out_path_mov=None, out_path_iso=out_file_iso)
 
@@ -122,44 +122,39 @@ def overlay(
         raise ValueError(f"{labelled.name} is not a valid MRC file and will not be processed.")
     lg.debug(f"overlay | Reading labelled component file...")
     seg_data, voxel_size_nm = mrcutil.readMRCFile(labelled)
-    seg_labelled = seg_data.astype(numpy.int32)
-    # Check shapes match
-    lg.debug(f"overlay | Checking tomogram and labelled volume shapes match...")
-    if tomo_data.shape != seg_labelled.shape:
-        raise ValueError(f"Tomogram shape {tomo_data.shape} and labelled volume shape {seg_labelled.shape} do not match.")
-    # Get valid labels from CSV
+    # Read the analyse table rows for this labelled file
     lg.debug(f"overlay | Reading CSV file...")
-    valid_labels = displayutil.getValidLabelsFromCSV(csv, labelled.name)
-    if not valid_labels:
-        raise ValueError(f"No valid EV components identified in {csv.name}.")
-    n_components = int(seg_labelled.max())
-    lg.info(f"overlay | {n_components} total components in labelled volume. {len(valid_labels)} EV components will be overlaid using style: '{params.overlay_style}'.")
-    # Assign colours
-    lg.debug(f"overlay | Assigning label colours...")
-    label_colours = displayutil.assignLabelColours(valid_labels, params)
+    table = renderutil.read_table(csv, labelled.name)
+    lg.debug(f"overlay | Building scene...")
+    scene = renderutil.make_scene(tomo_data, seg_data, table, voxel_size_nm, params)
+    layers = renderutil.Layers(segmentation=True)
+    lg.info(f"overlay | {int(seg_data.max())} total components in labelled volume. {len(table)} EV components will be overlaid using style: '{params.overlay_style}'.")
     # Create output directory and file path
     lg.debug(f"overlay | Creating output directory structure...")
     out_dir = pathutil.generate_command_output_dir(evaluator_dir, "visualise")
     confutil.write_params(params, out_dir)
     lg.debug(f"overlay | Defining output file...")
-    out_file = pathutil.checkUniqueFileName(out_dir=out_dir, command="overlay", orig_name=tomogram.stem, overlay_style=params.overlay_style, fmt=out_format)
+    out_file = pathutil.checkUniqueFileName(out_dir=out_dir, command="overlay", orig_name=mrcutil.mrc_stem(tomogram), overlay_style=params.overlay_style, fmt=out_format)
 
     # Render static image
     if slice is not None:
         lg.debug(f"overlay | Rendering single-slice image...")
-        displayutil.renderSingleSlice(tomo_data, seg_labelled, valid_labels, label_colours, slice, params.overlay_style, out_file, labelled.name, params)
+        renderutil.single_slice(scene, slice, layers, out_file, labelled.name, params)
+        print(f"Single-slice image (z={slice}) saved to: {out_file}\n")
     else:
         lg.debug(f"overlay | Rendering tiled image...")
-        displayutil.renderTiled(tomo_data, seg_labelled, valid_labels, label_colours, params.n_slices, params.overlay_style, out_file, labelled.name, params)
+        renderutil.tile_slices(scene, layers, params.n_slices, out_file, labelled.name, params)
+        print(f"Tiled panel ({params.n_slices} slices) saved to: {out_file}\n")
 
     # Optionally render movie
     if export_mp4:
         writers = animation.writers.list()
         fmt = "mp4" if "ffmpeg" in writers else "gif"
         lg.debug(f"overlay | Defining output file for overlay movie...")
-        out_file_mov = pathutil.checkUniqueFileName(out_dir=out_dir, command="overlay", orig_name=tomogram.stem, overlay_style=params.overlay_style, fmt=fmt)
+        out_file_mov = pathutil.checkUniqueFileName(out_dir=out_dir, command="overlay", orig_name=mrcutil.mrc_stem(tomogram), overlay_style=params.overlay_style, fmt=fmt)
         lg.debug(f"overlay | Rendering overlay movie...")
-        displayutil.renderOverlayMovie(tomo_data, seg_labelled, valid_labels, label_colours, params.overlay_style, out_file_mov, labelled.name, params)
+        renderutil.slice_movie(scene, layers, out_file_mov, labelled.name, params)
+        print(f"Overlay movie saved to: {out_file_mov}\n")
 
 # =========================
 # DEFINE FUNCTION: isMask

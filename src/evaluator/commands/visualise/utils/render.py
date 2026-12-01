@@ -3,7 +3,8 @@ EValuator: slice renderer shared by visualise batch commands and gui
 '''
 
 # Import external dependencies
-import numpy, pandas
+import math, numpy, pandas
+import matplotlib.animation as animation
 from dataclasses import dataclass
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
@@ -159,6 +160,58 @@ def render_slice(scene: Scene, z: int, layers: Layers, params, *, dpi: float | N
 def figure_to_array(fig: Figure) -> numpy.ndarray:
     fig.canvas.draw()
     return numpy.asarray(fig.canvas.buffer_rgba()).copy()
+
+# tile_slices: panel of evenly spaced slices with a shared legend
+def tile_slices(scene: Scene, layers: Layers, n_slices: int, out_path: Path, seg_name: str, params) -> None:
+    indices = numpy.linspace(0, scene.n_z - 1, n_slices, dtype=int)
+    n_cols = math.ceil(math.sqrt(n_slices))
+    n_rows = math.ceil(n_slices / n_cols)
+    fig = Figure(figsize=(3 * n_cols, 3 * n_rows), facecolor='black')
+    FigureCanvasAgg(fig)
+    axes = fig.subplots(n_rows, n_cols, squeeze=False).flatten()
+    for ax, z in zip(axes, indices):
+        draw_slice(ax, scene, int(z), layers, params)
+    # blank the spare tiles
+    for ax in axes[len(indices):]:
+        ax.axis('off')
+    patches = displayutil.buildLegendPatches(set(scene.colours), scene.colours)
+    if patches:
+        fig.legend(handles=patches, loc='lower center', ncol=min(len(patches), 10), fontsize=6, framealpha=0.5, facecolor='black', labelcolor='white', bbox_to_anchor=(0.5, -0.02))
+    fig.suptitle(seg_name, color='white', fontsize=9, y=1.005)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(out_path, dpi=params.figure_dpi, bbox_inches='tight', facecolor='black')
+
+# single_slice: one slice with a legend and title
+def single_slice(scene: Scene, z: int, layers: Layers, out_path: Path, seg_name: str, params) -> None:
+    fig = Figure(figsize=(8, 8), facecolor='black')
+    FigureCanvasAgg(fig)
+    ax = fig.add_subplot()
+    draw_slice(ax, scene, z, layers, params)
+    patches = displayutil.buildLegendPatches(set(scene.colours), scene.colours)
+    if patches:
+        ax.legend(handles=patches, loc='lower right', fontsize=7, framealpha=0.5, facecolor='black', labelcolor='white')
+    ax.set_title(f'{seg_name}  |  z={z}', color='white', fontsize=9)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(out_path, dpi=params.figure_dpi, bbox_inches='tight', facecolor='black')
+
+# slice_movie: every slice in turn, mp4 when out_path ends in .mp4 and ffmpeg is present, else gif
+def slice_movie(scene: Scene, layers: Layers, out_path: Path, seg_name: str, params) -> None:
+    fig = Figure(figsize=(6, 6.5), facecolor='black')
+    FigureCanvasAgg(fig)
+    ax = fig.add_subplot()
+    patches = displayutil.buildLegendPatches(set(scene.colours), scene.colours)
+    if patches:
+        fig.legend(handles=patches, loc='lower center', fontsize=7, framealpha=0.5, facecolor='black', labelcolor='white', bbox_to_anchor=(0.5, -0.02), ncol=min(len(patches), 10))
+        fig.tight_layout(pad=0.3)
+    anim = animation.FuncAnimation(fig, lambda z: draw_slice(ax, scene, z, layers, params), frames=scene.n_z, interval=1000.0 / params.fps, blit=False)
+    if out_path.suffix == '.mp4':
+        writer, dpi = animation.FFMpegWriter(fps=params.fps, metadata={'title': out_path.stem}, bitrate=1800), 150
+    else:
+        writer, dpi = animation.PillowWriter(fps=params.fps), 100
+    try:
+        anim.save(str(out_path), writer=writer, dpi=dpi)
+    except Exception as e:
+        raise RuntimeError(f'error writing {out_path.name!r}: {e}')
 
 # _draw_diameters: circle per component whose sphere crosses this slice, with centroid mark and label
 def _draw_diameters(ax: Axes, scene: Scene, z: int, layers: Layers, params) -> None:

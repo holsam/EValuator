@@ -186,6 +186,23 @@ class TestVisualiseCLI:
         )
         assert result.exit_code == 0
 
+    def test_overlay_gzipped_labelled_names_output_without_mrc(self, tmp_path):
+        from evaluator.utils import mrc as mrcutil
+        zz, yy, xx = np.indices((20, 40, 40))
+        labelled = (np.sqrt((zz - 10) ** 2 + (yy - 20) ** 2 + (xx - 20) ** 2) <= 8).astype(np.float32)
+        mrcutil.writeMRCFile(np.random.default_rng(0).normal(size=labelled.shape).astype(np.float32), 10.0, tmp_path / "tomo.mrc")
+        mrcutil.writeMRCFile(labelled, 10.0, tmp_path / "lab.mrc.gz", compress=True)
+        csv = tmp_path / "results.csv"
+        csv.write_text("tomogram,label,equiv_diameter_nm,voxel_size_nm,measurement_units\nlab.mrc.gz,1,16.0,1.0,nm\n")
+        result = runner.invoke(
+            evaluator,
+            ["visualise", "overlay", str(tmp_path / "tomo.mrc"), str(tmp_path / "lab.mrc.gz"), "-c", str(csv),
+             "--slice", "10", "-o", str(tmp_path)],
+        )
+        assert result.exit_code == 0
+        names = [p.name for p in (tmp_path / "evaluator" / "visualise").glob("*.png")]
+        assert names and not any(".mrc" in n for n in names)
+
 class TestConfigCLI:
     '''Config command CLI tests'''
     # Helper functions

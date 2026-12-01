@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from evaluator.commands.visualise.utils import render
 
 # PARAMS: the config values the renderer reads
-PARAMS = SimpleNamespace(overlay_style='both', alpha_fill=0.35, contour_linewidth=1.0, label_fontsize=6, colourmap='tab20', diameter_column='equiv_diameter_nm')
+PARAMS = SimpleNamespace(overlay_style='both', alpha_fill=0.35, contour_linewidth=1.0, label_fontsize=6, colourmap='tab20', figure_dpi=100, diameter_column='equiv_diameter_nm')
 
 # VOX_NM: voxel size of the synthetic volume
 VOX_NM = 2.0
@@ -171,3 +171,23 @@ class TestRenderSlice:
     def test_pixels_match_the_image_size(self):
         pixels = render.figure_to_array(render.render_slice(make_scene(), 20, render.Layers(), PARAMS))
         assert pixels.shape == (60, 80, 4) and pixels.dtype == numpy.uint8
+
+# Define batch wrapper tests
+class TestWrappers:
+    def test_tile_slices_writes_an_image(self, tmp_path):
+        out = tmp_path / 'tile.png'
+        render.tile_slices(make_scene(), render.Layers(segmentation=True, diameters=True), 4, out, 'lab.mrc', PARAMS)
+        assert out.stat().st_size > 0
+
+    def test_single_slice_writes_an_image(self, tmp_path):
+        out = tmp_path / 'one.png'
+        render.single_slice(make_scene(), 20, render.Layers(segmentation=True), out, 'lab.mrc', PARAMS)
+        assert out.stat().st_size > 0
+
+    def test_slice_movie_writes_a_gif_with_a_frame_per_slice(self, tmp_path):
+        from PIL import Image
+        out = tmp_path / 'movie.gif'
+        tomo, labelled = make_volume()
+        scene = render.make_scene(tomo[:5], labelled[:5], make_table(), VOX_NM, PARAMS)
+        render.slice_movie(scene, render.Layers(segmentation=True, diameters=True), out, 'lab.mrc', SimpleNamespace(**{**vars(PARAMS), 'fps': 5}))
+        assert Image.open(out).n_frames == 5
