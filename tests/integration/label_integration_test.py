@@ -14,7 +14,7 @@ class TestLabelComponentsOutput:
     def test_output_file_created(self, seg_path, tmp_path):
         label_components(seg_path, tmp_path)
         out_dir = tmp_path / "evaluator" / "label"
-        outputs = list(out_dir.glob("*.mrc"))
+        outputs = list(out_dir.glob("*.mrc*"))
         assert len(outputs) == 1, "Expected exactly one labelled MRC output"
     def test_output_directory_created(self, seg_path, tmp_path):
         expected = tmp_path / "evaluator" / "label"
@@ -24,20 +24,20 @@ class TestLabelComponentsOutput:
     def test_output_filename_contains_stem(self, seg_path, tmp_path):
         label_components(seg_path, tmp_path)
         out_dir = tmp_path / "evaluator" / "label"
-        out_file = next(out_dir.glob("*.mrc"))
+        out_file = next(out_dir.glob("*.mrc*"))
         assert seg_path.stem in out_file.name
     def test_output_shape_matches_input(self, seg_path, tmp_path):
         input_data, _ = readMRCFile(seg_path)
         label_components(seg_path, tmp_path)
         out_dir = tmp_path / "evaluator" / "label"
-        out_file = next(out_dir.glob("*.mrc"))
+        out_file = next(out_dir.glob("*.mrc*"))
         out_data, _ = readMRCFile(out_file)
         assert out_data.shape == input_data.shape
     def test_output_voxel_size_preserved(self, seg_path, tmp_path):
         _, input_vox = readMRCFile(seg_path)
         label_components(seg_path, tmp_path)
         out_dir = tmp_path / "evaluator" / "label"
-        out_file = next(out_dir.glob("*.mrc"))
+        out_file = next(out_dir.glob("*.mrc*"))
         _, out_vox = readMRCFile(out_file)
         assert np.isclose(out_vox, input_vox, rtol=1e-3)
 
@@ -47,7 +47,7 @@ class TestLabelComponentsLabels:
         """Background + N components → at least N+1 unique values."""
         label_components(seg_path, tmp_path)
         out_dir = tmp_path / "evaluator" / "label"
-        out_file = next(out_dir.glob("*.mrc"))
+        out_file = next(out_dir.glob("*.mrc*"))
         data, _ = readMRCFile(out_file)
         assert len(np.unique(data)) > 2
     def test_n_components_matches_generator(self, seg_path, tmp_path):
@@ -57,13 +57,13 @@ class TestLabelComponentsLabels:
         """
         label_components(seg_path, tmp_path)
         out_dir = tmp_path / "evaluator" / "label"
-        out_file = next(out_dir.glob("*.mrc"))
+        out_file = next(out_dir.glob("*.mrc*"))
         data, _ = readMRCFile(out_file)
         assert int(data.max()) == N_EVS
     def test_background_is_zero(self, seg_path, tmp_path):
         label_components(seg_path, tmp_path)
         out_dir = tmp_path / "evaluator" / "label"
-        out_file = next(out_dir.glob("*.mrc"))
+        out_file = next(out_dir.glob("*.mrc*"))
         data, _ = readMRCFile(out_file)
         assert 0 in np.unique(data)
 
@@ -73,7 +73,7 @@ class TestLabelComponentsNamingConflict:
         label_components(seg_path, tmp_path)
         label_components(seg_path, tmp_path)
         out_dir = tmp_path / "evaluator" / "label"
-        outputs = sorted(out_dir.glob("*.mrc"), reverse=True)
+        outputs = sorted(out_dir.glob("*.mrc*"), reverse=True)
         assert len(outputs) == 2
         # The suffixed file must contain a dash-number pattern
         assert "-1" in outputs[1].name
@@ -83,7 +83,7 @@ class TestLabelComponentsFilterOverrides:
     def test_high_min_arc_coverage_excludes_all(self, seg_path, tmp_path):
         label_components(seg_path, tmp_path, min_arc_coverage=1.01)
         out_dir = tmp_path / "evaluator" / "label"
-        out_file = next(out_dir.glob("*.mrc"))
+        out_file = next(out_dir.glob("*.mrc*"))
         data, _ = readMRCFile(out_file)
         assert int(data.max()) == 0
     def test_exclusion_tally_reports_size_floor_breakdown(self, seg_path, tmp_path):
@@ -95,13 +95,13 @@ class TestLabelComponentsFilterOverrides:
     def test_tight_diameter_range_excludes_all(self, seg_path, tmp_path):
         label_components(seg_path, tmp_path, minimum_diameter_nm=1e6, maximum_diameter_nm=1e6 + 1)
         out_dir = tmp_path / "evaluator" / "label"
-        out_file = next(out_dir.glob("*.mrc"))
+        out_file = next(out_dir.glob("*.mrc*"))
         data, _ = readMRCFile(out_file)
         assert int(data.max()) == 0
     def test_default_thresholds_retain_all_evs(self, seg_path, tmp_path):
         label_components(seg_path, tmp_path)
         out_dir = tmp_path / "evaluator" / "label"
-        out_file = next(out_dir.glob("*.mrc"))
+        out_file = next(out_dir.glob("*.mrc*"))
         data, _ = readMRCFile(out_file)
         assert int(data.max()) == N_EVS
 
@@ -128,7 +128,7 @@ class TestLabelComponentsMergeSurvivesToOutput:
     def test_split_vesicle_written_as_single_label(self, split_shell_seg_path, tmp_path):
         label_components(split_shell_seg_path, tmp_path, min_arc_coverage=0.0, minimum_diameter_nm=0.0)
         out_dir = tmp_path / "evaluator" / "label"
-        out_file = next(out_dir.glob("*.mrc"))
+        out_file = next(out_dir.glob("*.mrc*"))
         data, _ = readMRCFile(out_file)
         from scipy import ndimage
         struc = ndimage.generate_binary_structure(3, 1)

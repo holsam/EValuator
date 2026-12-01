@@ -136,19 +136,21 @@ def label_components(
     lg.debug(f"label | Creating output directory structure...")
     out_dir = pathutil.generate_command_output_dir(evaluator_dir, "label")
     confutil.write_params(params, out_dir)
-    out_file = Path(out_dir, f"{segmentation.stem}_labelled.mrc")
+    stem = mrcutil.mrc_stem(segmentation)
+    suffix = mrcutil.MRC_GZ_SUFFIX if params.compress else '.mrc'
+    out_file = Path(out_dir, f"{stem}_labelled{suffix}")
     # Resolve name conflicts
     if out_file.exists():
         counter = 1
         while True:
-            out_file = Path(out_dir, f"{segmentation.stem}_labelled-{counter}.mrc")
+            out_file = Path(out_dir, f"{stem}_labelled-{counter}{suffix}")
             if not out_file.exists():
                 break
             counter += 1
 
     # Write labelled MRC
     lg.debug(f"label | Writing labelled MRC to {out_file.name}...")
-    mrcutil.writeMRCFile(labelled.astype(labelDtype(labelled)), voxel_size_nm, out_file)
+    mrcutil.writeMRCFile(labelled.astype(labelDtype(labelled)), voxel_size_nm, out_file, compress=params.compress)
     lg.info(f"label | Finished labelling.")
 
     # Write per-file exclusion tally (visible at warning for non-interactive batch runs)
@@ -160,7 +162,7 @@ def label_components(
         f"excluded by size/extent filter: {n_excluded_size}\n"
         f"components retained: {n_components}\n"
     )
-    tally_file = out_file.with_name(f"{out_file.stem}_exclusions.txt")
+    tally_file = out_file.with_name(f"{mrcutil.mrc_stem(out_file)}_exclusions.txt")
     tally_file.write_text(tally)
     lg.warning(
         f"label | {segmentation.name}: {n_initial} identified -> {n_components} retained; "

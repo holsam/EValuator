@@ -19,6 +19,7 @@ from typing import Callable
 # Import EValuator utilities
 # ====================
 from evaluator.utils import io as ioutil
+from evaluator.utils import mrc as mrcutil
 from evaluator.commands.viewer.utils.stems import tomo_stem
 
 # ====================
@@ -108,13 +109,13 @@ def _counts_from_analyse_csv(path: Path) -> dict[str, int]:
         return {}
     return dict(counts)
 
-def _names_in_dir(directory: Path | None, pattern: str = '*.mrc') -> frozenset[str]:
+def _names_in_dir(directory: Path | None, patterns: tuple[str, ...] = mrcutil.MRC_PATTERNS) -> frozenset[str]:
     '''
-    Returns the set of filenames matching pattern in a directory, or an empty set if the directory is missing
+    Returns the set of filenames matching any pattern in a directory, or an empty set if the directory is missing
     '''
     if directory is None or not directory.is_dir():
         return frozenset()
-    return frozenset(p.name for p in directory.glob(pattern))
+    return frozenset(p.name for pattern in patterns for p in directory.glob(pattern))
 
 def _stem_map(names: frozenset[str]) -> dict[str, str]:
     '''
@@ -215,7 +216,7 @@ def scan_stage_dirs(
     seg_names = _names_in_dir(seg_d)
     lab_names = _names_in_dir(lab_d)
     mod_names = _names_in_dir(mod_d)
-    ana_names = _names_in_dir(ana_d, '*.csv')
+    ana_names = _names_in_dir(ana_d, ('*.csv',))
 
     # Canonical stem -> actual filename for each stage that names files per tomogram
     raw_map = _stem_map(raw_names)

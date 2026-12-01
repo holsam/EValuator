@@ -42,6 +42,7 @@ class LabelConfig(_Section):
     minimum_diameter_nm: float = Field(20, description='Minimum component diameter (nm)')
     maximum_diameter_nm: float = Field(500, description='Maximum component diameter (nm)')
     membrane_thickness_nm: float = Field(2.6, description='Membrane thickness (nm)')
+    compress: bool = Field(True, description='Write the labelled MRC gzip-compressed as <stem>_labelled.mrc.gz')
     max_workers: int | None = Field(None, description='Maximum parallel worker processes for batch input (default: CPU count)')
 
 

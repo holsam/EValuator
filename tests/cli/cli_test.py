@@ -354,3 +354,40 @@ class TestViewerCLI:
         assert result.exit_code == 0
         mock_dispatch.resolve_port.assert_called_once_with(8599)
         assert mock_dispatch.dispatch.call_args.kwargs['port'] == 8599
+
+class TestLabelCompressCLI:
+    '''Compressed labelled output (label --compress/--no-compress) and model naming from .mrc.gz input'''
+    @staticmethod
+    def _seg(tmp_path):
+        seg = np.zeros((20, 20, 20), dtype=np.float32)
+        zz, yy, xx = np.indices((20, 20, 20))
+        dist = np.sqrt((zz - 10) ** 2 + (yy - 10) ** 2 + (xx - 10) ** 2)
+        seg[(dist >= 3) & (dist <= 7)] = 1.0
+        path = tmp_path / "small_seg.mrc"
+        with mrcfile.new(str(path)) as mrc:
+            mrc.set_data(seg)
+            mrc.voxel_size = 5.36
+        return path
+    def test_default_writes_gzip_labelled(self, tmp_path):
+        result = runner.invoke(evaluator, ["label", str(self._seg(tmp_path)), "-o", str(tmp_path)])
+        assert result.exit_code == 0
+        out = tmp_path / "evaluator" / "label" / "small_seg_labelled.mrc.gz"
+        assert out.exists()
+        with mrcfile.open(str(out), permissive=True) as mrc:
+            assert mrc.header.mode == 6
+    def test_no_compress_writes_plain_mrc(self, tmp_path):
+        result = runner.invoke(evaluator, ["label", str(self._seg(tmp_path)), "-o", str(tmp_path), "--no-compress"])
+        assert result.exit_code == 0
+        out = tmp_path / "evaluator" / "label" / "small_seg_labelled.mrc"
+        assert out.exists()
+        assert not (tmp_path / "evaluator" / "label" / "small_seg_labelled.mrc.gz").exists()
+    def test_model_on_gzip_input_names_outputs_without_mrc(self, labelled_path, tmp_path):
+        from evaluator.utils.mrc import readMRCFile, writeMRCFile
+        data, vox = readMRCFile(labelled_path)
+        gz = tmp_path / "gz_labelled.mrc.gz"
+        writeMRCFile(data, vox, gz, compress=True)
+        result = runner.invoke(evaluator, ["model", str(gz), "-o", str(tmp_path / "out")])
+        assert result.exit_code == 0
+        model_dir = tmp_path / "out" / "evaluator" / "model"
+        assert (model_dir / "gz_labelled_model_fitted.mrc").exists()
+        assert (model_dir / "gz_labelled_model_results.json").exists()

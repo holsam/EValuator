@@ -40,7 +40,7 @@ def _native_open_dialog(title: str, mrc_only: bool) -> str | None:
     '''
     Open 'open file' dialog in a subprocess and return the selected path, '' if cancelled, or None if no GUI toolkit is available / the dialog failed
     '''
-    filetypes = "[('MRC volume', '*.mrc')]" if mrc_only else "[('All files', '*.*')]"
+    filetypes = "[('MRC volume', '*.mrc *.mrc.gz')]" if mrc_only else "[('All files', '*.*')]"
     script = (
         'import tkinter as tk\n'
         'from tkinter import filedialog\n'
