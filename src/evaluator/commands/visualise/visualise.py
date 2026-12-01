@@ -93,6 +93,8 @@ def overlay(
         out_format,
         slice,
         export_mp4,
+        diameters=False,
+        diameter_text=False,
         **overrides,
 ):
     '''
@@ -101,7 +103,8 @@ def overlay(
     Reads a tomogram MRC and a labelled component MRC (from [bold]label[/bold]),
     filters displayed labels using an [bold]analyse[/bold] CSV, and renders a
     colour-coded overlay. Outputs a tiled Z-slice panel by default, or a single
-    slice with [bold]--slice[/bold].
+    slice with [bold]--slice[/bold]. With [bold]--diameters[/bold] each EV also
+    gets a circle at its centroid showing the measured diameter.
     '''
     # Load configuration file
     lg.debug(f"visualise isoview | Loading configuration file...")
@@ -127,7 +130,7 @@ def overlay(
     table = renderutil.read_table(csv, labelled.name)
     lg.debug(f"overlay | Building scene...")
     scene = renderutil.make_scene(tomo_data, seg_data, table, voxel_size_nm, params)
-    layers = renderutil.Layers(segmentation=True)
+    layers = renderutil.Layers(segmentation=True, diameters=diameters, diameter_text=diameter_text)
     lg.info(f"overlay | {int(seg_data.max())} total components in labelled volume. {len(table)} EV components will be overlaid using style: '{params.overlay_style}'.")
     # Create output directory and file path
     lg.debug(f"overlay | Creating output directory structure...")

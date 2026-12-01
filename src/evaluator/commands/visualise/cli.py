@@ -172,6 +172,16 @@ def overlay(
         bool,
         typer.Option("--export-mp4", help="Export a Z-stack MP4 (or GIF fallback) overlay movie alongside the static image.")
     ] = False,
+    # Define diameters option: draw the measured diameters as circles
+    diameters: Annotated[
+        bool,
+        typer.Option("--diameters", help="Draw each EV's measured diameter as a circle at its centroid, labelled with its component ID (shrinks with distance from centroid in z).")
+    ] = False,
+    # Define diameter_text option: add the value to each circle label
+    diameter_text: Annotated[
+        bool,
+        typer.Option("--diameter-text", help="Add the diameter value to each circle label. Only used with --diameters.")
+    ] = False,
     # CLI overrides
     # Define style option: overlay rendering style
     overlay_style: Annotated[
@@ -183,8 +193,13 @@ def overlay(
         Optional[int],
         typer.Option("--n-slices", help="Number of evenly-spaced slices in the tiled panel.", min=0)
     ] = None,
+    # Define diameter_column option: analyse CSV column used for the circle size
+    diameter_column: Annotated[
+        Optional[str],
+        typer.Option("--diameter-column", help="Analyse CSV column drawn as the diameter.")
+    ] = None,
 ):
     '''
     Overlay labelled EV components onto a tomogram and save as an image
     '''
-    visualiseFuncs.overlay(tomogram, labelled, csv, output, out_format, slice, export_mp4, overlay_style=overlay_style, n_slices=n_slices)
+    visualiseFuncs.overlay(tomogram, labelled, csv, output, out_format, slice, export_mp4, diameters, diameter_text, overlay_style=overlay_style, n_slices=n_slices, diameter_column=diameter_column)

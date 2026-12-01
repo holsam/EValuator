@@ -203,6 +203,23 @@ class TestVisualiseCLI:
         names = [p.name for p in (tmp_path / "evaluator" / "visualise").glob("*.png")]
         assert names and not any(".mrc" in n for n in names)
 
+    def test_overlay_diameters_writes_image(self, tmp_path):
+        zz, yy, xx = np.indices((20, 40, 40))
+        labelled = (np.sqrt((zz - 10) ** 2 + (yy - 20) ** 2 + (xx - 20) ** 2) <= 8).astype(np.float32)
+        for name, data in (("tomo.mrc", np.random.default_rng(0).normal(size=labelled.shape).astype(np.float32)), ("lab.mrc", labelled)):
+            with mrcfile.new(str(tmp_path / name)) as mrc:
+                mrc.set_data(data)
+                mrc.voxel_size = 10.0
+        csv = tmp_path / "results.csv"
+        csv.write_text("tomogram,label,equiv_diameter_nm,voxel_size_nm,measurement_units\nlab.mrc,1,16.0,1.0,nm\n")
+        result = runner.invoke(
+            evaluator,
+            ["visualise", "overlay", str(tmp_path / "tomo.mrc"), str(tmp_path / "lab.mrc"), "-c", str(csv),
+             "--slice", "10", "--diameters", "--diameter-text", "-o", str(tmp_path)],
+        )
+        assert result.exit_code == 0
+        assert list((tmp_path / "evaluator" / "visualise").glob("*.png"))
+
 class TestConfigCLI:
     '''Config command CLI tests'''
     # Helper functions
