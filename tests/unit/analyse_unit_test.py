@@ -455,3 +455,21 @@ class TestSaveResultsCSV:
         out = tmp_path / "r.csv"
         result = saveResultsCSV(records, out)
         assert isinstance(result, pd.DataFrame)
+# -- Define component centroid test ----------
+class TestProcessComponentCentroid:
+    def test_centroid_columns_match_sphere_centre_and_follow_label(self):
+        """Centroid columns equal the sphere centre and sit straight after label."""
+        from skimage import measure
+        from evaluator.commands.analyse.analyse import processComponent
+        centre = (25, 30, 35)
+        zz, yy, xx = np.indices((60, 60, 60))
+        vol = (((zz - centre[0]) ** 2 + (yy - centre[1]) ** 2 + (xx - centre[2]) ** 2) <= 12 ** 2).astype(np.int32)
+        props = measure.regionprops(vol)[0]
+        qc_params = {"qc_max_sphere_rmse_rel": 1.0, "qc_max_aspect_ratio": 10.0, "qc_min_solidity": 0.0, "qc_min_arc_coverage": 0.0, "qc_max_fit_points": 4000}
+        rec = processComponent(1, vol, props, 0.5, 'synthetic.mrc', 0.5, 3.0, 'test', qc_params)
+        keys = list(rec)
+        i = keys.index('label')
+        assert keys[i + 1:i + 4] == ['centroid_z_vox', 'centroid_y_vox', 'centroid_x_vox']
+        assert rec['centroid_z_vox'] == pytest.approx(centre[0], abs=0.01)
+        assert rec['centroid_y_vox'] == pytest.approx(centre[1], abs=0.01)
+        assert rec['centroid_x_vox'] == pytest.approx(centre[2], abs=0.01)

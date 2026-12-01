@@ -187,6 +187,9 @@ def processComponent(component_label, labelled_volumes, component_properties, vo
     return {
         "tomogram": filename,
         "label": component_label,
+        "centroid_z_vox": round(float(component_properties.centroid[0]), 2),
+        "centroid_y_vox": round(float(component_properties.centroid[1]), 2),
+        "centroid_x_vox": round(float(component_properties.centroid[2]), 2),
         "equiv_diameter_nm": round(equiv_diameter_nm, 2),
         "xy_diameter_nm": round(xy_diameter_nm, 2),
         "major_axis_diameter": round(major_axis_diameter, 2),
