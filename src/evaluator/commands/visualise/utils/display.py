@@ -103,7 +103,7 @@ def buildLegendPatches(valid_labels: set, label_colours: dict) -> list:
 # =========================
 # DEFINE FUNCTION: overlayFilled
 # =========================
-def overlayFilled(ax, seg_slice: numpy.ndarray, valid_labels: set, label_colours: dict, params):
+def overlayFilled(ax, seg_slice: numpy.ndarray, valid_labels: set, label_colours: dict, params, *, show_labels: bool = True):
     '''
     Overlays semi-transparent filled regions for each valid label.
     '''
@@ -118,6 +118,8 @@ def overlayFilled(ax, seg_slice: numpy.ndarray, valid_labels: set, label_colours
         overlay[mask, 2] = colour[2]
         overlay[mask, 3] = params.alpha_fill
     ax.imshow(overlay, interpolation="nearest")
+    if not show_labels:
+        return
     for label in valid_labels:
         centroid = getLabelCentroid2D(seg_slice, label)
         if centroid is not None:
@@ -126,7 +128,7 @@ def overlayFilled(ax, seg_slice: numpy.ndarray, valid_labels: set, label_colours
 # =========================
 # DEFINE FUNCTION: overlayOutlined
 # =========================
-def overlayOutlined(ax, seg_slice: numpy.ndarray, valid_labels: set, label_colours: dict, params):
+def overlayOutlined(ax, seg_slice: numpy.ndarray, valid_labels: set, label_colours: dict, params, *, show_labels: bool = True):
     '''
     Overlays contour outlines for each valid label using skimage.measure.find_contours.
     '''
@@ -138,6 +140,8 @@ def overlayOutlined(ax, seg_slice: numpy.ndarray, valid_labels: set, label_colou
         contours = measure.find_contours(mask, level=0.5)
         for contour in contours:
             ax.plot(contour[:, 1], contour[:, 0], color=colour, linewidth=params.contour_linewidth, alpha=0.9)
+        if not show_labels:
+            continue
         centroid = getLabelCentroid2D(seg_slice, label)
         if centroid is not None:
             ax.text(centroid[1], centroid[0], str(label), color=colour, fontsize=params.label_fontsize, ha="center", va="center", fontweight="bold")
@@ -145,13 +149,14 @@ def overlayOutlined(ax, seg_slice: numpy.ndarray, valid_labels: set, label_colou
 # =========================
 # DEFINE FUNCTION: overlayBoth
 # =========================
-def overlayBoth(ax, seg_slice: numpy.ndarray, valid_labels: set, label_colours: dict, params):
+def overlayBoth(ax, seg_slice: numpy.ndarray, valid_labels: set, label_colours: dict, params, *, show_labels: bool = True):
     '''
     Overlays both semi-transparent filled regions and contour outlines.
     Calls overlayFilled then overlayOutlined so annotations appear on top of fills.
+    show_labels=False suppresses the component number text (used when another layer labels components).
     '''
-    overlayFilled(ax, seg_slice, valid_labels, label_colours, params)
-    overlayOutlined(ax, seg_slice, valid_labels, label_colours, params)
+    overlayFilled(ax, seg_slice, valid_labels, label_colours, params, show_labels=show_labels)
+    overlayOutlined(ax, seg_slice, valid_labels, label_colours, params, show_labels=show_labels)
 
 # =========================
 # DEFINE FUNCTION: renderTiled
