@@ -191,3 +191,25 @@ class TestWrappers:
         scene = render.make_scene(tomo[:5], labelled[:5], make_table(), VOX_NM, PARAMS)
         render.slice_movie(scene, render.Layers(segmentation=True, diameters=True), out, 'lab.mrc', SimpleNamespace(**{**vars(PARAMS), 'fps': 5}))
         assert Image.open(out).n_frames == 5
+
+# Define scale bar tests
+class TestScaleBar:
+    @pytest.mark.parametrize('target, expected', [(0.9, 0.5), (1.0, 1.0), (19.0, 10.0), (25.0, 20.0), (99.0, 50.0), (130.0, 100.0)])
+    def test_nice_bar_is_the_longest_1_2_5_that_fits(self, target, expected):
+        assert render.nice_bar_nm(target) == pytest.approx(expected)
+
+    def test_bar_length_in_pixels_matches_its_label(self):
+        # 80 px wide at 2 nm per voxel: a fifth is 32 nm, so a 20 nm bar of 10 voxels
+        fig = render.render_slice(make_scene(), 20, render.Layers(scale_bar=True), PARAMS)
+        ax = fig.axes[0]
+        (bar,) = ax.lines
+        assert numpy.ptp(bar.get_xdata()) == pytest.approx(10.0)
+        assert '20 nm' in [t.get_text() for t in ax.texts]
+
+    def test_no_bar_without_a_voxel_size(self):
+        tomo, labelled = make_volume()
+        scene = render.Scene(tomo, labelled, [], {}, None)
+        assert not render.render_slice(scene, 20, render.Layers(scale_bar=True), PARAMS).axes[0].lines
+
+    def test_off_by_default(self):
+        assert not render.render_slice(make_scene(), 20, render.Layers(), PARAMS).axes[0].lines

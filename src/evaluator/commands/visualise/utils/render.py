@@ -37,6 +37,8 @@ class Layers:
     diameters: bool = False
     # append the diameter to the component number on each circle
     diameter_text: bool = False
+    # needs a voxel size, skipped with a warning without one
+    scale_bar: bool = False
 
 # Component: one analysed vesicle as the diameter overlay needs it
 @dataclass(frozen=True)
@@ -142,6 +144,8 @@ def draw_slice(ax: Axes, scene: Scene, z: int, layers: Layers, params) -> None:
         overlay(ax, scene.seg[z], set(scene.colours), scene.colours, params, show_labels=not layers.diameters)
     if layers.diameters:
         _draw_diameters(ax, scene, z, layers, params)
+    if layers.scale_bar:
+        _draw_scale_bar(ax, nx, ny, scene.voxel_size_nm, params)
     ax.text(4, 4, f'z={z}', color='yellow', fontsize=params.label_fontsize, va='top', ha='left')
     # patches and markers can widen the view, so pin it to the image
     ax.set_xlim(-0.5, nx - 0.5)
@@ -160,6 +164,11 @@ def render_slice(scene: Scene, z: int, layers: Layers, params, *, dpi: float | N
 def figure_to_array(fig: Figure) -> numpy.ndarray:
     fig.canvas.draw()
     return numpy.asarray(fig.canvas.buffer_rgba()).copy()
+
+# nice_bar_nm: longest 1, 2 or 5 times a power of ten that fits within a target length in nm
+def nice_bar_nm(target_nm: float) -> float:
+    decade = 10 ** math.floor(math.log10(target_nm))
+    return max(m * decade for m in (1, 2, 5) if m * decade <= target_nm)
 
 # tile_slices: panel of evenly spaced slices with a shared legend
 def tile_slices(scene: Scene, layers: Layers, n_slices: int, out_path: Path, seg_name: str, params) -> None:
@@ -226,3 +235,15 @@ def _draw_diameters(ax: Axes, scene: Scene, z: int, layers: Layers, params) -> N
         ax.plot(cx, cy, '+', color=colour, markersize=params.label_fontsize, markeredgewidth=params.contour_linewidth)
         text = f'{c.label}: {c.diameter:.0f} {c.unit}' if layers.diameter_text else str(c.label)
         ax.text(cx, cy - r, text, color=colour, fontsize=params.label_fontsize, ha='center', va='bottom', fontweight='bold')
+
+# _draw_scale_bar: bar about a fifth of the image width, bottom left, labelled in nm
+def _draw_scale_bar(ax: Axes, nx: int, ny: int, voxel_size_nm: float | None, params) -> None:
+    if not voxel_size_nm:
+        lg.warning('no voxel size in the MRC header, scale bar not drawn')
+        return
+    length_nm = nice_bar_nm(0.2 * nx * voxel_size_nm)
+    length = length_nm / voxel_size_nm
+    x0, y = 0.04 * nx, 0.95 * ny
+    # twice the overlay line width so the bar stays readable
+    ax.plot([x0, x0 + length], [y, y], color='white', linewidth=2 * params.contour_linewidth, solid_capstyle='butt')
+    ax.text(x0 + length / 2, y - 0.01 * ny, f'{length_nm:g} nm', color='white', fontsize=params.label_fontsize, ha='center', va='bottom')
