@@ -14,7 +14,6 @@ from typing import Annotated, Optional
 # ====================
 # Import EValuator utilities
 # ====================
-from evaluator.commands.plot import plot as plotFuncs
 from evaluator.commands.plot.utils.input import parse_agreement
 
 # ====================
@@ -64,6 +63,8 @@ def plot(
     '''
     Generate plots and summary tables from `analyse` and/or `model` output.
     '''
+    # lazy import so the CLI starts without the plot extra (plotly)
+    from evaluator.commands.plot import plot as plotFuncs
     if analyse_input is None and model_input is None:
         raise typer.BadParameter('At least one of --analyse or --model must be provided.')
     try:
