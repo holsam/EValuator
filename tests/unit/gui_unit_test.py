@@ -1,18 +1,21 @@
 '''
-EValuator: unit tests for visualise gui
+EValuator: unit tests for visualise gui, run offscreen
 '''
 
 # Import external dependencies
-import os, numpy, pandas, pytest
+import os, pandas, pytest
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 pytest.importorskip('PySide6')
+from functools import partial
 from PIL import Image
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 # Import internal EValuator objects
+from evaluator.commands.visualise.gui import sources as sourceutil
 from evaluator.commands.visualise.gui.window import MainWindow
 from evaluator.commands.visualise.utils import render as renderutil
-from evaluator.utils import mrc as mrcutil
+from evaluator.commands.visualise.visualise import _open_scene
 from export_unit_test import PARAMS, write_inputs
 
 # app: one QApplication for the session
@@ -20,25 +23,85 @@ from export_unit_test import PARAMS, write_inputs
 def app():
     return QApplication.instance() or QApplication([])
 
-# make_window: gui over the synthetic sphere, with or without the labelled volume
+# make_window: window with the labelled, tomogram and csv inputs chosen one by one, as the user would
 def make_window(tmp_path, *, with_labelled: bool = True) -> MainWindow:
-    tomogram, labelled, csv = write_inputs(tmp_path)
-    tomo, _ = mrcutil.readMRCFile(tomogram)
-    if with_labelled:
-        lab, voxel_size_nm = mrcutil.readMRCFile(labelled)
-    else:
+    tomogram, labelled, csv = write_inputs(tmp_path, labelled_name='tomo_labelled.mrc')
+    labelled_dir, tomogram_dir = tmp_path / 'labelled', tmp_path / 'tomograms'
+    labelled_dir.mkdir()
+    tomogram_dir.mkdir()
+    tomogram.rename(tomogram_dir / tomogram.name)
+    labelled.rename(labelled_dir / labelled.name)
+    if not with_labelled:
+        (labelled_dir / labelled.name).unlink()
         # without the labelled volume the table must carry the centroids
         table = pandas.read_csv(csv)
         table[['centroid_z_vox', 'centroid_y_vox', 'centroid_x_vox']] = [10.0, 20.0, 30.0]
         table.to_csv(csv, index=False)
-        lab, voxel_size_nm = None, 20.0
-    scene = renderutil.make_scene(tomo, lab, renderutil.read_table(csv, 'lab.mrc'), voxel_size_nm, PARAMS)
-    return MainWindow(scene, PARAMS, sources=(tomogram, labelled if with_labelled else None, csv), out_dir=tmp_path / 'out', table_name='lab.mrc')
+    window = MainWindow(PARAMS, out_dir=tmp_path / 'out', loader=partial(_open_scene, params=PARAMS))
+    window._set_labelled_dir(labelled_dir)
+    window._set_tomogram_dir(tomogram_dir)
+    window._set_csv(csv)
+    return window
 
-# window: gui over the synthetic sphere, exporting to tmp_path
+# open_first: select the first tomogram in the visualise list
+def open_first(window: MainWindow) -> None:
+    window.source_list.setCurrentRow(0)
+
+# window: gui over one tomogram in a source directory, opened
 @pytest.fixture
 def window(app, tmp_path):
-    return make_window(tmp_path)
+    window = make_window(tmp_path)
+    open_first(window)
+    return window
+
+# Define source discovery tests
+class TestSources:
+    def test_finds_labelled_and_unlabelled_tomograms_in_their_own_directories(self, tmp_path):
+        (tmp_path / 'labelled').mkdir()
+        (tmp_path / 'tomograms' / 'nested').mkdir(parents=True)
+        _, labelled, csv = write_inputs(tmp_path, labelled_name='tomo_labelled.mrc')
+        labelled.rename(tmp_path / 'labelled' / labelled.name)
+        (tmp_path / 'tomo.mrc').rename(tmp_path / 'tomograms' / 'nested' / 'tomo.mrc')
+        (source,) = sourceutil.list_sources(csv, tmp_path / 'labelled', tmp_path / 'tomograms')
+        assert source.name == 'tomo_labelled.mrc'
+        assert source.labelled == tmp_path / 'labelled' / 'tomo_labelled.mrc'
+        assert source.tomogram == tmp_path / 'tomograms' / 'nested' / 'tomo.mrc'
+
+    def test_a_directory_not_chosen_gives_no_file_of_that_kind(self, tmp_path):
+        _, _, csv = write_inputs(tmp_path, labelled_name='tomo_labelled.mrc')
+        (source,) = sourceutil.list_sources(csv, None, tmp_path)
+        assert source.labelled is None and source.tomogram == tmp_path / 'tomo.mrc'
+
+    def test_missing_tomogram_is_none(self, tmp_path):
+        _, labelled, csv = write_inputs(tmp_path, labelled_name='other_labelled.mrc')
+        labelled.unlink()
+        (source,) = sourceutil.list_sources(csv, None, None)
+        assert source.tomogram is None and source.labelled is None
+
+    def test_name_without_labelled_suffix_has_no_tomogram(self, tmp_path):
+        _, _, csv = write_inputs(tmp_path, labelled_name='lab.mrc')
+        (source,) = sourceutil.list_sources(csv, tmp_path, tmp_path)
+        assert source.labelled == tmp_path / 'lab.mrc' and source.tomogram is None
+
+# Define sources tab tests
+class TestSourcesTab:
+    def test_list_has_one_row_per_csv_tomogram(self, window):
+        assert window.source_list.count() == 1
+        assert window.summary_label.text() == '1 tomograms in csv, 1 with a tomogram, 1 with a labelled file'
+
+    def test_nothing_listed_until_the_csv_is_chosen(self, app, tmp_path):
+        window = MainWindow(PARAMS, out_dir=tmp_path / 'out', loader=partial(_open_scene, params=PARAMS))
+        window._set_tomogram_dir(tmp_path)
+        assert window.source_list.count() == 0
+
+    def test_source_without_tomogram_is_disabled(self, app, tmp_path):
+        _, labelled, csv = write_inputs(tmp_path, labelled_name='other_labelled.mrc')
+        (tmp_path / 'tomo.mrc').unlink()
+        window = MainWindow(PARAMS, out_dir=tmp_path / 'out', loader=partial(_open_scene, params=PARAMS))
+        window._set_labelled_dir(tmp_path)
+        window._set_csv(csv)
+        assert not window.source_list.item(0).flags() & Qt.ItemFlag.ItemIsEnabled
+        assert 'no tomogram found' in window.source_list.item(0).text()
 
 # Define layer toggle tests
 class TestLayers:
@@ -76,23 +139,33 @@ class TestLayers:
                 window.radios[i].setChecked(True)
         assert len(window._cache) <= 64
 
-# Define no-labelled-volume tests
-class TestWithoutSegmentation:
-    def test_segmentation_presets_are_disabled_and_default_is_raw_with_diameters(self, app, tmp_path):
+# Define opening and no-labelled-volume tests
+class TestOpening:
+    def test_nothing_is_drawn_until_a_tomogram_is_opened(self, app, tmp_path):
+        window = make_window(tmp_path)
+        assert window.scene is None and not window.slider.isEnabled() and not window.export_button.isEnabled()
+        window.export()
+        assert window.statusBar().currentMessage() == 'open a tomogram first'
+
+    def test_segmentation_presets_are_disabled_without_labelled_volume(self, app, tmp_path):
         window = make_window(tmp_path, with_labelled=False)
+        open_first(window)
         assert not window.radios[1].isEnabled() and not window.radios[2].isEnabled()
         assert window.layers() == renderutil.Layers(segmentation=False, diameters=True, diameter_text=False, scale_bar=True)
 
     def test_disabled_preset_key_is_ignored(self, app, tmp_path):
         window = make_window(tmp_path, with_labelled=False)
+        open_first(window)
         window._select(1)
         assert window.group.checkedId() == 3
 
-    def test_raw_with_diameters_export_writes_a_figure(self, app, tmp_path):
-        window = make_window(tmp_path, with_labelled=False)
-        window.format_box.setCurrentText('png')
-        window.export()
-        assert len(list((tmp_path / 'out').glob('*.png'))) == 1
+    def test_failed_load_keeps_the_previous_tomogram(self, window):
+        def broken(*args):
+            raise ValueError('bad csv')
+        window.loader = broken
+        window._open_row(0)
+        assert window.current is not None and window.current.name == 'tomo_labelled.mrc'
+        assert window.statusBar().currentMessage().startswith('load failed')
 
 # Define export tests
 class TestExport:
@@ -105,6 +178,13 @@ class TestExport:
         assert (tmp_path / 'out' / (figure.name + '.json')).exists()
         assert window.statusBar().currentMessage().startswith('saved')
 
+    def test_raw_with_diameters_export_writes_a_figure(self, app, tmp_path):
+        window = make_window(tmp_path, with_labelled=False)
+        open_first(window)
+        window.format_box.setCurrentText('png')
+        window.export()
+        assert len(list((tmp_path / 'out').glob('*.png'))) == 1
+
     def test_second_export_does_not_overwrite(self, window, tmp_path):
         window.format_box.setCurrentText('svg')
         window.export()
@@ -113,6 +193,6 @@ class TestExport:
 
     def test_failed_export_reports_in_the_status_bar(self, window):
         window.format_box.setCurrentText('png')
-        window.out_dir = window.sources[0]
+        window.out_dir = window.current.tomogram
         window.export()
         assert window.statusBar().currentMessage().startswith('export failed')

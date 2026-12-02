@@ -86,7 +86,7 @@ def _isoview_worker(mrc_path: Path, out_dir: Path, params) -> None:
 # =========================
 # DEFINE FUNCTION: _load_scene
 # =========================
-def _load_scene(tomogram, labelled, csv, params) -> renderutil.Scene:
+def _load_scene(tomogram, labelled, csv, params, table_name: str) -> renderutil.Scene:
     '''
     Validate and read the tomogram, labelled MRC and analyse CSV into one scene
     '''
@@ -97,12 +97,12 @@ def _load_scene(tomogram, labelled, csv, params) -> renderutil.Scene:
     tomo_data, tomo_voxel_size_nm = mrcutil.readMRCFile(tomogram)
     # without a labelled file the diameters need centroids in the csv
     seg_data, voxel_size_nm = (None, tomo_voxel_size_nm) if labelled is None else mrcutil.readMRCFile(labelled)
-    table = renderutil.read_table(csv, _table_name(labelled, csv))
+    table = renderutil.read_table(csv, table_name)
     return renderutil.make_scene(tomo_data, seg_data, table, voxel_size_nm, params)
 
-# _table_name: 'tomogram' value in the analyse csv that selects a figure's rows
-def _table_name(labelled, csv) -> str:
-    return renderutil.single_table_name(csv) if labelled is None else labelled.name
+# _open_scene: scene for one source from the gui, table_name is its 'tomogram' value in the analyse csv
+def _open_scene(tomogram, labelled, csv, table_name, *, params) -> renderutil.Scene:
+    return _load_scene(tomogram, labelled, csv, params, table_name)
 
 # ====================
 # Define subcommand: overlay
@@ -135,7 +135,7 @@ def overlay(
     lg.debug(f"visualise isoview | Setting run parameters...")
     updates = {k: v for k, v in overrides.items() if v is not None}
     params = config.visualise.model_copy(update=updates)
-    scene = _load_scene(tomogram, labelled, csv, params)
+    scene = _load_scene(tomogram, labelled, csv, params, labelled.name)
     layers = renderutil.Layers(segmentation=True, diameters=diameters, diameter_text=diameter_text)
     lg.info(f"overlay | {int(scene.seg.max())} total components in labelled volume. {len(scene.colours)} EV components will be overlaid using style: '{params.overlay_style}'.")
     # Create output directory and file path
@@ -188,7 +188,7 @@ def figure(
     config, evaluator_dir = confutil.load_config(output)
     updates = {k: v for k, v in overrides.items() if v is not None}
     params = config.visualise.model_copy(update=updates)
-    scene = _load_scene(tomogram, labelled, csv, params)
+    scene = _load_scene(tomogram, labelled, csv, params, labelled.name)
     layers = renderutil.Layers(segmentation=segmentation, diameters=diameters, diameter_text=diameter_text, scale_bar=scale_bar)
     out_dir = pathutil.generate_command_output_dir(evaluator_dir, "visualise")
     confutil.write_params(params, out_dir)
@@ -200,11 +200,13 @@ def figure(
 # ====================
 # Define subcommand: gui
 # ====================
-def gui(tomogram, labelled, csv, output, **overrides):
+def gui(labelled_dir, tomogram_dir, csv, output, **overrides):
     '''
     Open the interactive visualise GUI
     '''
     try:
+        # import PySide6 first so a missing extra is reported even when the window module is already loaded
+        import PySide6  # noqa: F401
         from evaluator.commands.visualise.gui import window
     except ModuleNotFoundError as e:
         if not (e.name or "").startswith("PySide6"):
@@ -214,9 +216,8 @@ def gui(tomogram, labelled, csv, output, **overrides):
     config, evaluator_dir = confutil.load_config(output)
     updates = {k: v for k, v in overrides.items() if v is not None}
     params = config.visualise.model_copy(update=updates)
-    scene = _load_scene(tomogram, labelled, csv, params)
     out_dir = pathutil.generate_command_output_dir(evaluator_dir, "visualise")
-    window.run(scene, params, sources=(tomogram, labelled, csv), out_dir=out_dir, table_name=_table_name(labelled, csv))
+    window.run(params, out_dir=out_dir, loader=partial(_open_scene, params=params), labelled_dir=labelled_dir, tomogram_dir=tomogram_dir, csv=csv)
 
 # ====================
 # Define subcommand: regenerate

@@ -292,17 +292,17 @@ def regenerate(
 # ====================
 @evaluatorVisualise.command(name="gui", rich_help_panel="Visualise Commands")
 def gui(
-    tomogram: Annotated[
-        Path,
-        typer.Argument(help="Path to unsegmented tomogram MRC.", exists=True, file_okay=True, dir_okay=False, readable=True)
-    ],
-    csv: Annotated[
-        Path,
-        typer.Option("-c", "--csv", help="Path to EValuator analyse output CSV.", exists=True, file_okay=True, dir_okay=False, readable=True)
-    ],
-    labelled: Annotated[
+    labelled_dir: Annotated[
         Optional[Path],
-        typer.Option("--labelled", help="Path to labelled component MRC (output of [bold]label[/bold]). Optional: without it, diameters need centroid columns in the CSV.", exists=True, file_okay=True, dir_okay=False, readable=True)
+        typer.Option("--labelled-dir", help="Directory holding labelled tomograms (output of [bold]label[/bold]). Optional: can be chosen in the window.", exists=True, file_okay=False, dir_okay=True, readable=True)
+    ] = None,
+    tomogram_dir: Annotated[
+        Optional[Path],
+        typer.Option("--tomogram-dir", help="Directory holding unlabelled tomograms. Optional: can be chosen in the window.", exists=True, file_okay=False, dir_okay=True, readable=True)
+    ] = None,
+    csv: Annotated[
+        Optional[Path],
+        typer.Option("-c", "--csv", help="Path to EValuator analyse output CSV. Optional: can be chosen in the window.", exists=True, file_okay=True, dir_okay=False, readable=True)
     ] = None,
     output: Annotated[
         Path,
@@ -324,4 +324,4 @@ def gui(
     '''
     Open an interactive visualise GUI: raw tomogram, segmentation and diameter layers, with figure export. Needs the [bold]gui[/bold] extra.
     '''
-    visualiseFuncs.gui(tomogram, labelled, csv, output, export_scale=export_scale, overlay_style=overlay_style, diameter_column=diameter_column)
+    visualiseFuncs.gui(labelled_dir, tomogram_dir, csv, output, export_scale=export_scale, overlay_style=overlay_style, diameter_column=diameter_column)
