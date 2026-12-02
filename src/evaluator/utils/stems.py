@@ -1,6 +1,6 @@
 '''
 =======================================
-EValuator: VIEWER TOMOGRAM STEM UTILITIES
+EValuator: TOMOGRAM STEM UTILITIES
 =======================================
 '''
 

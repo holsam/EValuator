@@ -12,7 +12,7 @@ import pandas as pd
 # ====================
 # Import EValuator viewer utilities
 # ====================
-from evaluator.commands.viewer.utils.stems import tomo_stem
+from evaluator.utils.stems import tomo_stem
 
 # ====================
 # Define join function

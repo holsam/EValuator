@@ -20,7 +20,7 @@ from evaluator.utils.figures.format import pretty_column
 from evaluator.commands.viewer.utils import dispatch as dispatchutil
 from evaluator.commands.viewer.utils import gallery as galleryutil
 from evaluator.commands.viewer.utils import mesh as meshutil
-from evaluator.commands.viewer.utils import stems as stemutil
+from evaluator.utils import stems as stemutil
 from evaluator.commands.viewer.utils import theme as themeutil
 from evaluator.commands.viewer.utils.export import export_filtered_csv
 from evaluator.commands.viewer.utils.join import join_analyse_model
@@ -382,7 +382,7 @@ class TestMesh:
         assert trace.color == meshutil.HIGHLIGHT_COLOR
 
 # ====================
-# Define tests for viewer/utils/stems.py
+# Define tests for utils/stems.py
 # ====================
 class TestCanonicalStem:
     @pytest.mark.parametrize('name, expected', [

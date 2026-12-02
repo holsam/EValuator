@@ -20,7 +20,7 @@ from typing import Callable
 # ====================
 from evaluator.utils import io as ioutil
 from evaluator.utils import mrc as mrcutil
-from evaluator.commands.viewer.utils.stems import tomo_stem
+from evaluator.utils.stems import tomo_stem
 
 # ====================
 # Pipeline stages
