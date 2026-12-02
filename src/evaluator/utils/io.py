@@ -31,6 +31,18 @@ class WriteResult:
 # ====================
 # Define helper functions
 # ====================
+# _append_suffix: path with suffix added to its name
+def _append_suffix(path: Path, suffix: str) -> Path:
+    return path.with_name(path.name + suffix)
+
+# _drop_none: copy of a parameters value without None entries
+def _drop_none(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _drop_none(v) for k, v in value.items() if v is not None}
+    if isinstance(value, list):
+        return [_drop_none(v) for v in value if v is not None]
+    return value
+
 # _write_json: write a list of dictionaries and a dictionary of parameters to a JSON file at output_path
 def _write_json(
     results: list[dict[str, Any]],
@@ -38,7 +50,7 @@ def _write_json(
     output_path: Path,
 ) -> WriteResult:
     payload = {'parameters': parameters, 'results': results}
-    path = output_path.with_suffix('.json')
+    path = _append_suffix(output_path, '.json')
     path.write_text(json.dumps(payload, indent=2, default=_json_default))
     return WriteResult(primary_path=path, params_path=None)
 
@@ -48,8 +60,8 @@ def _write_csv_and_toml(
     parameters: dict[str, Any], 
     output_path: Path,
 ) -> WriteResult:
-    csv_path = output_path.with_suffix('.csv')
-    toml_path = output_path.parent / 'params.toml'
+    csv_path = _append_suffix(output_path, '.csv')
+    toml_path = _append_suffix(output_path, '.params.toml')
     # Flatten results so suitable for CSV format
     flat_results = [_flatten_record(r) for r in results]
     fieldnames = _union_fieldnames(flat_results)
@@ -59,7 +71,7 @@ def _write_csv_and_toml(
         writer.writeheader()
         writer.writerows(flat_results)
     # Write TOML file for parameters
-    toml_path.write_bytes(tomli_w.dumps(parameters).encode())
+    toml_path.write_bytes(tomli_w.dumps(_drop_none(parameters)).encode())
     return WriteResult(primary_path=csv_path, params_path=toml_path)
 
 # _flatten_record: flattens a single result dictionary to a CSV, encoding nested structures as JSON
@@ -108,7 +120,6 @@ def write_results(
     output_path: Path,
     output_format: OutputFormat,
 ) -> WriteResult:
-    output_path = output_path.with_suffix('')
     if output_format == 'json':
         return _write_json(records, parameters, output_path)
     elif output_format == 'csv':
@@ -124,7 +135,9 @@ def read_results(path: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         with path.open() as fh:
             reader = csv.DictReader(fh)
             records = [_unflatten_record(row) for row in reader]
-        toml_path = path.parent / 'params.toml'
+        toml_path = path.with_name(f'{path.stem}.params.toml')
+        if not toml_path.exists():
+            toml_path = path.parent / 'params.toml'
         parameters = tomllib.loads(toml_path.read_text()) if toml_path.exists() else {}
         return records, parameters
     raise ValueError(f'Unrecognised results file suffix: {path.suffix}')
