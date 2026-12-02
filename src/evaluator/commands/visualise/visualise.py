@@ -24,7 +24,8 @@ from evaluator.utils import config as confutil
 from evaluator.utils.settings import lg
 from evaluator.utils import mrc as mrcutil
 from evaluator.utils import paths as pathutil
-from evaluator.commands.visualise.utils import display as displayutil
+from evaluator.commands.visualise.utils import export as exportutil
+from evaluator.commands.visualise.utils import render as renderutil
 
 
 def generate_movie(input, output, **overrides):
@@ -51,7 +52,7 @@ def _movie_worker(mrc_path: Path, out_dir: Path, params) -> None:
     is_mask = isMask(mrc_data)
     writers = animation.writers.list()
     fmt = "mp4" if "ffmpeg" in writers else "gif"
-    out_file_mov = pathutil.checkUniqueFileName(out_dir=out_dir, command="visualise", orig_name=mrc_path.stem, vis_out="Zstack-movie", fmt=fmt)
+    out_file_mov = pathutil.checkUniqueFileName(out_dir=out_dir, command="visualise", orig_name=mrcutil.mrc_stem(mrc_path), vis_out="Zstack-movie", fmt=fmt)
     createMovie(data=mrc_data, out_path=out_file_mov, fps=params.fps, is_mask=is_mask, voxel_size_nm=voxel_size_nm)
     printVisualiseSummary(mrc_data, is_mask, voxel_size_nm, out_path_mov=out_file_mov, out_path_iso=None)
 
@@ -78,9 +79,30 @@ def generate_isometric_view(input, output, **overrides):
 def _isoview_worker(mrc_path: Path, out_dir: Path, params) -> None:
     mrc_data, voxel_size_nm = mrcutil.readMRCFile(mrc_path)
     is_mask = isMask(mrc_data)
-    out_file_iso = pathutil.checkUniqueFileName(out_dir=out_dir, command="visualise", orig_name=mrc_path.stem, vis_out="isometric-view", fmt="png")
+    out_file_iso = pathutil.checkUniqueFileName(out_dir=out_dir, command="visualise", orig_name=mrcutil.mrc_stem(mrc_path), vis_out="isometric-view", fmt="png")
     createIsometricView(data=mrc_data, out_path=out_file_iso, downsample=params.downsample, voxel_size_nm=voxel_size_nm)
     printVisualiseSummary(mrc_data, is_mask, voxel_size_nm, out_path_mov=None, out_path_iso=out_file_iso)
+
+# =========================
+# DEFINE FUNCTION: _load_scene
+# =========================
+def _load_scene(tomogram, labelled, csv, params, table_name: str) -> renderutil.Scene:
+    '''
+    Validate and read the tomogram, labelled MRC and analyse CSV into one scene
+    '''
+    for path in (tomogram, labelled):
+        if path is not None and not mrcutil.validateMRCFile(path):
+            raise ValueError(f"{path.name} is not a valid MRC file and will not be processed.")
+    lg.debug(f"visualise | Reading MRC files and CSV...")
+    tomo_data, tomo_voxel_size_nm = mrcutil.readMRCFile(tomogram)
+    # without a labelled file the diameters need centroids in the csv
+    seg_data, voxel_size_nm = (None, tomo_voxel_size_nm) if labelled is None else mrcutil.readMRCFile(labelled)
+    table = renderutil.read_table(csv, table_name)
+    return renderutil.make_scene(tomo_data, seg_data, table, voxel_size_nm, params)
+
+# _open_scene: scene for one source from the gui, table_name is its 'tomogram' value in the analyse csv
+def _open_scene(tomogram, labelled, csv, table_name, *, params) -> renderutil.Scene:
+    return _load_scene(tomogram, labelled, csv, params, table_name)
 
 # ====================
 # Define subcommand: overlay
@@ -93,6 +115,8 @@ def overlay(
         out_format,
         slice,
         export_mp4,
+        diameters=False,
+        diameter_text=False,
         **overrides,
 ):
     '''
@@ -101,7 +125,8 @@ def overlay(
     Reads a tomogram MRC and a labelled component MRC (from [bold]label[/bold]),
     filters displayed labels using an [bold]analyse[/bold] CSV, and renders a
     colour-coded overlay. Outputs a tiled Z-slice panel by default, or a single
-    slice with [bold]--slice[/bold].
+    slice with [bold]--slice[/bold]. With [bold]--diameters[/bold] each EV also
+    gets a circle at its centroid showing the measured diameter.
     '''
     # Load configuration file
     lg.debug(f"visualise isoview | Loading configuration file...")
@@ -110,56 +135,99 @@ def overlay(
     lg.debug(f"visualise isoview | Setting run parameters...")
     updates = {k: v for k, v in overrides.items() if v is not None}
     params = config.visualise.model_copy(update=updates)
-    # Validate and read tomogram
-    lg.debug(f"overlay | Validating input tomogram file...")
-    if not mrcutil.validateMRCFile(tomogram):
-        raise ValueError(f"{tomogram.name} is not a valid MRC file and will not be processed.")
-    lg.debug(f"overlay | Reading input tomogram file...")
-    tomo_data, _ = mrcutil.readMRCFile(tomogram)
-    # Validate and read labelled MRC
-    lg.debug(f"overlay | Validating labelled component file...")
-    if not mrcutil.validateMRCFile(labelled):
-        raise ValueError(f"{labelled.name} is not a valid MRC file and will not be processed.")
-    lg.debug(f"overlay | Reading labelled component file...")
-    seg_data, voxel_size_nm = mrcutil.readMRCFile(labelled)
-    seg_labelled = seg_data.astype(numpy.int32)
-    # Check shapes match
-    lg.debug(f"overlay | Checking tomogram and labelled volume shapes match...")
-    if tomo_data.shape != seg_labelled.shape:
-        raise ValueError(f"Tomogram shape {tomo_data.shape} and labelled volume shape {seg_labelled.shape} do not match.")
-    # Get valid labels from CSV
-    lg.debug(f"overlay | Reading CSV file...")
-    valid_labels = displayutil.getValidLabelsFromCSV(csv, labelled.name)
-    if not valid_labels:
-        raise ValueError(f"No valid EV components identified in {csv.name}.")
-    n_components = int(seg_labelled.max())
-    lg.info(f"overlay | {n_components} total components in labelled volume. {len(valid_labels)} EV components will be overlaid using style: '{params.overlay_style}'.")
-    # Assign colours
-    lg.debug(f"overlay | Assigning label colours...")
-    label_colours = displayutil.assignLabelColours(valid_labels, params)
+    scene = _load_scene(tomogram, labelled, csv, params, labelled.name)
+    layers = renderutil.Layers(segmentation=True, diameters=diameters, diameter_text=diameter_text)
+    lg.info(f"overlay | {int(scene.seg.max())} total components in labelled volume. {len(scene.colours)} EV components will be overlaid using style: '{params.overlay_style}'.")
     # Create output directory and file path
     lg.debug(f"overlay | Creating output directory structure...")
     out_dir = pathutil.generate_command_output_dir(evaluator_dir, "visualise")
     confutil.write_params(params, out_dir)
     lg.debug(f"overlay | Defining output file...")
-    out_file = pathutil.checkUniqueFileName(out_dir=out_dir, command="overlay", orig_name=tomogram.stem, overlay_style=params.overlay_style, fmt=out_format)
+    out_file = pathutil.checkUniqueFileName(out_dir=out_dir, command="overlay", orig_name=mrcutil.mrc_stem(tomogram), overlay_style=params.overlay_style, fmt=out_format)
 
     # Render static image
     if slice is not None:
         lg.debug(f"overlay | Rendering single-slice image...")
-        displayutil.renderSingleSlice(tomo_data, seg_labelled, valid_labels, label_colours, slice, params.overlay_style, out_file, labelled.name, params)
+        renderutil.single_slice(scene, slice, layers, out_file, labelled.name, params)
+        print(f"Single-slice image (z={slice}) saved to: {out_file}\n")
     else:
         lg.debug(f"overlay | Rendering tiled image...")
-        displayutil.renderTiled(tomo_data, seg_labelled, valid_labels, label_colours, params.n_slices, params.overlay_style, out_file, labelled.name, params)
+        renderutil.tile_slices(scene, layers, params.n_slices, out_file, labelled.name, params)
+        print(f"Tiled panel ({params.n_slices} slices) saved to: {out_file}\n")
 
     # Optionally render movie
     if export_mp4:
         writers = animation.writers.list()
         fmt = "mp4" if "ffmpeg" in writers else "gif"
         lg.debug(f"overlay | Defining output file for overlay movie...")
-        out_file_mov = pathutil.checkUniqueFileName(out_dir=out_dir, command="overlay", orig_name=tomogram.stem, overlay_style=params.overlay_style, fmt=fmt)
+        out_file_mov = pathutil.checkUniqueFileName(out_dir=out_dir, command="overlay", orig_name=mrcutil.mrc_stem(tomogram), overlay_style=params.overlay_style, fmt=fmt)
         lg.debug(f"overlay | Rendering overlay movie...")
-        displayutil.renderOverlayMovie(tomo_data, seg_labelled, valid_labels, label_colours, params.overlay_style, out_file_mov, labelled.name, params)
+        renderutil.slice_movie(scene, layers, out_file_mov, labelled.name, params)
+        print(f"Overlay movie saved to: {out_file_mov}\n")
+
+# ====================
+# Define subcommand: figure
+# ====================
+def figure(
+        tomogram,
+        labelled,
+        csv,
+        output,
+        out_format,
+        slice,
+        segmentation,
+        diameters,
+        diameter_text,
+        scale_bar,
+        **overrides,
+):
+    '''
+    Export one slice as a static figure (png, svg or pdf)
+    '''
+    lg.debug(f"visualise figure | Loading configuration file...")
+    config, evaluator_dir = confutil.load_config(output)
+    updates = {k: v for k, v in overrides.items() if v is not None}
+    params = config.visualise.model_copy(update=updates)
+    scene = _load_scene(tomogram, labelled, csv, params, labelled.name)
+    layers = renderutil.Layers(segmentation=segmentation, diameters=diameters, diameter_text=diameter_text, scale_bar=scale_bar)
+    out_dir = pathutil.generate_command_output_dir(evaluator_dir, "visualise")
+    confutil.write_params(params, out_dir)
+    out_file = pathutil.checkUniqueFileName(out_dir=out_dir, command="visualise", orig_name=mrcutil.mrc_stem(tomogram), vis_out=f"figure-z{slice}", fmt=out_format)
+    exportutil.export_figure(scene, slice, layers, params, out_file, tomogram=tomogram, labelled=labelled, csv=csv, table_name=labelled.name)
+    print(f"Figure saved to: {out_file}")
+    print(f"Sidecar saved to: {out_file.with_name(out_file.name + exportutil.SIDECAR_SUFFIX)}\n")
+
+# ====================
+# Define subcommand: gui
+# ====================
+def gui(labelled_dir, tomogram_dir, csv, output, **overrides):
+    '''
+    Open the interactive visualise GUI
+    '''
+    try:
+        # import PySide6 first so a missing extra is reported even when the window module is already loaded
+        import PySide6  # noqa: F401
+        from evaluator.commands.visualise.gui import window
+    except ModuleNotFoundError as e:
+        if not (e.name or "").startswith("PySide6"):
+            raise
+        raise RuntimeError("The visualise gui needs PySide6. Install it with: pip install 'evaluator[gui]'") from e
+    lg.debug(f"visualise gui | Loading configuration file...")
+    config, evaluator_dir = confutil.load_config(output)
+    updates = {k: v for k, v in overrides.items() if v is not None}
+    params = config.visualise.model_copy(update=updates)
+    out_dir = pathutil.generate_command_output_dir(evaluator_dir, "visualise")
+    window.run(params, out_dir=out_dir, loader=partial(_open_scene, params=params), labelled_dir=labelled_dir, tomogram_dir=tomogram_dir, csv=csv)
+
+# ====================
+# Define subcommand: regenerate
+# ====================
+def regenerate(sidecar, output):
+    '''
+    Regenerate a figure from its sidecar JSON
+    '''
+    out_file = exportutil.regenerate(sidecar, out_dir=output)
+    print(f"Figure regenerated at: {out_file}\n")
 
 # =========================
 # DEFINE FUNCTION: isMask
