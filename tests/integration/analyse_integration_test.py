@@ -20,6 +20,7 @@ EXPECTED_COLUMNS = [
     "is_vesicle_like", "touches_z_boundary", "qc_flags",
     "membrane_thickness_nm", "membrane_thickness_source",
     "voxel_size_nm", "measurement_units",
+    "centroid_z_vox", "centroid_y_vox", "centroid_x_vox",
 ]
 
 # -- Define module fixture -------------
