@@ -37,12 +37,12 @@ def _index_mrc(root: Path | None) -> dict[str, Path]:
             index.setdefault(path.name, path)
     return index
 
-# _tomogram_for: unlabelled tomogram a labelled name came from; the segmentation name can carry extra parts, so the longest tomogram stem that starts it wins
+# _tomogram_for: unlabelled tomogram a labelled name came from; the segmentation name adds parts after a '.' or '_' (e.g. .denoised_segmented), so the longest tomogram stem followed by one wins
 def _tomogram_for(labelled_name: str, tomogram_index: dict[str, Path]) -> Path | None:
     stem = mrcutil.mrc_stem(Path(labelled_name))
     base = LABELLED_SUFFIX.sub('', stem)
     candidates = [(mrcutil.mrc_stem(path), path) for path in tomogram_index.values()]
-    matches = [(t_stem, path) for t_stem, path in candidates if base == t_stem or base.startswith(t_stem + '_')]
+    matches = [(t_stem, path) for t_stem, path in candidates if base == t_stem or (base.startswith(t_stem) and base[len(t_stem)] in '._')]
     return max(matches, key=lambda m: len(m[0]))[1] if matches else None
 
 # list_sources: one Source per tomogram in the analyse csv, in csv order, with files looked up under the chosen directories

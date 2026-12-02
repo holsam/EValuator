@@ -206,6 +206,6 @@ class TestRawTomogramNames:
         (tomograms / f'{raw}.mrc').touch()
         (tomograms / 'nt39080-24_raw2_Position_18_stack.mrc').touch()
         csv = tmp_path / 'results.csv'
-        pandas.DataFrame({'tomogram': [f'{raw}_seg_labelled.mrc'], 'label': [1]}).to_csv(csv, index=False)
+        pandas.DataFrame({'tomogram': [f'{raw}.denoised_segmented_labelled.mrc'], 'label': [1]}).to_csv(csv, index=False)
         (source,) = sourceutil.list_sources(csv, None, tomograms)
         assert source.tomogram == tomograms / f'{raw}.mrc'
