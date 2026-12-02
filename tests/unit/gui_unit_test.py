@@ -80,7 +80,7 @@ class TestSources:
 
     def test_name_without_labelled_suffix_has_no_tomogram(self, tmp_path):
         _, _, csv = write_inputs(tmp_path, labelled_name='lab.mrc')
-        (source,) = sourceutil.list_sources(csv, tmp_path, tmp_path)
+        (source,) = sourceutil.list_sources(csv, tmp_path, None)
         assert source.labelled == tmp_path / 'lab.mrc' and source.tomogram is None
 
 # Define sources tab tests
@@ -196,3 +196,16 @@ class TestExport:
         window.out_dir = window.current.tomogram
         window.export()
         assert window.statusBar().currentMessage().startswith('export failed')
+
+# Define raw tomogram naming tests
+class TestRawTomogramNames:
+    def test_segmentation_name_with_extra_parts_matches_its_raw_tomogram(self, tmp_path):
+        raw = 'nt39080-24_raw2_Position_18_stack_Vol'
+        tomograms = tmp_path / 'tomograms'
+        tomograms.mkdir()
+        (tomograms / f'{raw}.mrc').touch()
+        (tomograms / 'nt39080-24_raw2_Position_18_stack.mrc').touch()
+        csv = tmp_path / 'results.csv'
+        pandas.DataFrame({'tomogram': [f'{raw}_seg_labelled.mrc'], 'label': [1]}).to_csv(csv, index=False)
+        (source,) = sourceutil.list_sources(csv, None, tomograms)
+        assert source.tomogram == tomograms / f'{raw}.mrc'
