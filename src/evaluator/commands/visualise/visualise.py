@@ -24,6 +24,7 @@ from evaluator.utils import config as confutil
 from evaluator.utils.settings import lg
 from evaluator.utils import mrc as mrcutil
 from evaluator.utils import paths as pathutil
+from evaluator.commands.visualise.utils import export as exportutil
 from evaluator.commands.visualise.utils import render as renderutil
 
 
@@ -82,6 +83,22 @@ def _isoview_worker(mrc_path: Path, out_dir: Path, params) -> None:
     createIsometricView(data=mrc_data, out_path=out_file_iso, downsample=params.downsample, voxel_size_nm=voxel_size_nm)
     printVisualiseSummary(mrc_data, is_mask, voxel_size_nm, out_path_mov=None, out_path_iso=out_file_iso)
 
+# =========================
+# DEFINE FUNCTION: _load_scene
+# =========================
+def _load_scene(tomogram, labelled, csv, params) -> renderutil.Scene:
+    '''
+    Validate and read the tomogram, labelled MRC and analyse CSV into one scene
+    '''
+    for path in (tomogram, labelled):
+        if not mrcutil.validateMRCFile(path):
+            raise ValueError(f"{path.name} is not a valid MRC file and will not be processed.")
+    lg.debug(f"visualise | Reading MRC files and CSV...")
+    tomo_data, _ = mrcutil.readMRCFile(tomogram)
+    seg_data, voxel_size_nm = mrcutil.readMRCFile(labelled)
+    table = renderutil.read_table(csv, labelled.name)
+    return renderutil.make_scene(tomo_data, seg_data, table, voxel_size_nm, params)
+
 # ====================
 # Define subcommand: overlay
 # ====================
@@ -113,25 +130,9 @@ def overlay(
     lg.debug(f"visualise isoview | Setting run parameters...")
     updates = {k: v for k, v in overrides.items() if v is not None}
     params = config.visualise.model_copy(update=updates)
-    # Validate and read tomogram
-    lg.debug(f"overlay | Validating input tomogram file...")
-    if not mrcutil.validateMRCFile(tomogram):
-        raise ValueError(f"{tomogram.name} is not a valid MRC file and will not be processed.")
-    lg.debug(f"overlay | Reading input tomogram file...")
-    tomo_data, _ = mrcutil.readMRCFile(tomogram)
-    # Validate and read labelled MRC
-    lg.debug(f"overlay | Validating labelled component file...")
-    if not mrcutil.validateMRCFile(labelled):
-        raise ValueError(f"{labelled.name} is not a valid MRC file and will not be processed.")
-    lg.debug(f"overlay | Reading labelled component file...")
-    seg_data, voxel_size_nm = mrcutil.readMRCFile(labelled)
-    # Read the analyse table rows for this labelled file
-    lg.debug(f"overlay | Reading CSV file...")
-    table = renderutil.read_table(csv, labelled.name)
-    lg.debug(f"overlay | Building scene...")
-    scene = renderutil.make_scene(tomo_data, seg_data, table, voxel_size_nm, params)
+    scene = _load_scene(tomogram, labelled, csv, params)
     layers = renderutil.Layers(segmentation=True, diameters=diameters, diameter_text=diameter_text)
-    lg.info(f"overlay | {int(seg_data.max())} total components in labelled volume. {len(table)} EV components will be overlaid using style: '{params.overlay_style}'.")
+    lg.info(f"overlay | {int(scene.seg.max())} total components in labelled volume. {len(scene.colours)} EV components will be overlaid using style: '{params.overlay_style}'.")
     # Create output directory and file path
     lg.debug(f"overlay | Creating output directory structure...")
     out_dir = pathutil.generate_command_output_dir(evaluator_dir, "visualise")
@@ -158,6 +159,48 @@ def overlay(
         lg.debug(f"overlay | Rendering overlay movie...")
         renderutil.slice_movie(scene, layers, out_file_mov, labelled.name, params)
         print(f"Overlay movie saved to: {out_file_mov}\n")
+
+# ====================
+# Define subcommand: figure
+# ====================
+def figure(
+        tomogram,
+        labelled,
+        csv,
+        output,
+        out_format,
+        slice,
+        segmentation,
+        diameters,
+        diameter_text,
+        scale_bar,
+        **overrides,
+):
+    '''
+    Export one slice as a static figure (png, svg or pdf)
+    '''
+    lg.debug(f"visualise figure | Loading configuration file...")
+    config, evaluator_dir = confutil.load_config(output)
+    updates = {k: v for k, v in overrides.items() if v is not None}
+    params = config.visualise.model_copy(update=updates)
+    scene = _load_scene(tomogram, labelled, csv, params)
+    layers = renderutil.Layers(segmentation=segmentation, diameters=diameters, diameter_text=diameter_text, scale_bar=scale_bar)
+    out_dir = pathutil.generate_command_output_dir(evaluator_dir, "visualise")
+    confutil.write_params(params, out_dir)
+    out_file = pathutil.checkUniqueFileName(out_dir=out_dir, command="visualise", orig_name=mrcutil.mrc_stem(tomogram), vis_out=f"figure-z{slice}", fmt=out_format)
+    exportutil.export_figure(scene, slice, layers, params, out_file, tomogram=tomogram, labelled=labelled, csv=csv, table_name=labelled.name)
+    print(f"Figure saved to: {out_file}")
+    print(f"Sidecar saved to: {out_file.with_name(out_file.name + exportutil.SIDECAR_SUFFIX)}\n")
+
+# ====================
+# Define subcommand: regenerate
+# ====================
+def regenerate(sidecar, output):
+    '''
+    Regenerate a figure from its sidecar JSON
+    '''
+    out_file = exportutil.regenerate(sidecar, out_dir=output)
+    print(f"Figure regenerated at: {out_file}\n")
 
 # =========================
 # DEFINE FUNCTION: isMask
