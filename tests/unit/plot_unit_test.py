@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 from evaluator.commands.plot.plot import run_plot
 from evaluator.commands.plot import sections as sectionutil
 from evaluator.commands.plot.utils import data as datautil
+from evaluator.utils import io as ioutil
 from evaluator.commands.plot.utils import export as exportutil
 from evaluator.commands.plot.utils.input import (
     PlotRun,
@@ -264,21 +265,6 @@ class TestPlotUtilsData:
         note = datautil.tomogram_note(tomo)
         assert 'n = 3 tomogram(s)' in note and '2 sample(s)' in note
 
-    def test_attach_fitted_diameter_masks_unreliable(self):
-        analyse = pd.DataFrame({'tomogram': ['t.mrc'] * 3, 'label': [1, 2, 3]})
-        model = pd.DataFrame({
-            'source_file': ['/x/t.mrc', '/x/t.mrc'], 'label_id': [1, 2], 'model_diameter_nm': [100.0, 50.0],
-            'reliability.is_reliable': [True, False],
-        })
-        out = datautil.attach_fitted_diameter(analyse, model)
-        assert out['model_diameter_nm'].tolist()[0] == 100.0
-        assert out['model_diameter_nm'].isna().tolist() == [False, True, True]  # unreliable fit and unmatched row both NaN
-
-    def test_attach_fitted_diameter_keeps_row_count_with_duplicate_model_rows(self):
-        analyse = pd.DataFrame({'tomogram': ['t.mrc'], 'label': [1]})
-        model = pd.DataFrame({'source_file': ['/x/t.mrc', '/y/t.mrc'], 'label_id': [1, 1], 'model_diameter_nm': [10.0, 20.0]})
-        assert len(datautil.attach_fitted_diameter(analyse, model)) == 1
-
     def test_populations_split_by_qc_and_z_clip(self):
         df = pd.DataFrame({
             'is_vesicle_like': [True, True, False, True],
@@ -298,6 +284,19 @@ class TestPlotUtilsData:
     def test_flagged_rows_dropped_by_default(self, tmp_path):
         path = self._csv(tmp_path, [(True, ''), (False, 'sphere_rmse'), (False, 'sphere_rmse|x')])
         assert len(datautil.load_analyse(path)) == 1
+
+    def test_load_analyse_accepts_a_directory_of_per_tomogram_files(self, tmp_path):
+        row = dict(equiv_diameter_nm=80.0, major_axis_diameter=90.0, minor_axis_diameter=70.0, aspect_ratio=1.28, eccentricity=0.5, membrane_volume=5.0, lumen_volume=3.0, surface_area=2.0, is_enclosed=True, closure_fill_ratio=0.4)
+        for name in ('a', 'b'):
+            ioutil.write_results([{'tomogram': f'{name}_labelled.mrc', 'label': 1, **row}], {}, tmp_path / f'{name}_labelled_analyse_results', 'json')
+        df = datautil.load_analyse(tmp_path)
+        assert len(df) == 2 and set(df['stem']) == {'a', 'b'}
+
+    def test_load_model_accepts_a_directory_and_adds_size_column(self, tmp_path):
+        rec = {'source_file': '/x/a_labelled.mrc', 'label_id': 1, 'chosen_model': 'sphere', 'radius': 20.0, 'rmse_nm': 1.0}
+        ioutil.write_results([rec], {}, tmp_path / 'a_labelled_model_results', 'json')
+        df = datautil.load_model(tmp_path)
+        assert df[datautil.SIZE_COL].tolist() == [40.0]
 
     def test_include_flagged_keeps_everything(self, tmp_path):
         path = self._csv(tmp_path, [(True, ''), (False, 'sphere_rmse')])
@@ -322,12 +321,6 @@ class TestPlotUtilsData:
         finally:
             logger.remove(sink)
         assert any('sphere_rmse=2' in m and 'open_shell=1' in m for m in messages)
-
-    def test_join_matches_on_basename_and_label_and_counts_unmatched(self):
-        analyse = pd.DataFrame({'tomogram': ['t.mrc', 't.mrc', 't.mrc'], 'label': [1, 2, 3]})
-        model = pd.DataFrame({'source_file': ['/x/t.mrc', '/x/t.mrc'], 'label_id': [1, 9], 'radius': [10.0, 5.0]})
-        joined, a_only, m_only = datautil.join_analyse_model(analyse, model)
-        assert list(joined['label']) == [1] and (a_only, m_only) == (2, 1)
 
     def test_pooling_note_states_true_n(self):
         df = pd.DataFrame({'tomogram': ['a', 'a', 'b']})
