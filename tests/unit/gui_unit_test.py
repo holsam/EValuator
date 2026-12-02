@@ -33,7 +33,7 @@ def make_window(tmp_path, *, with_labelled: bool = True) -> MainWindow:
         table.to_csv(csv, index=False)
         lab, voxel_size_nm = None, 20.0
     scene = renderutil.make_scene(tomo, lab, renderutil.read_table(csv, 'lab.mrc'), voxel_size_nm, PARAMS)
-    return MainWindow(scene, PARAMS, sources=(tomogram, labelled, csv), out_dir=tmp_path / 'out')
+    return MainWindow(scene, PARAMS, sources=(tomogram, labelled if with_labelled else None, csv), out_dir=tmp_path / 'out', table_name='lab.mrc')
 
 # window: gui over the synthetic sphere, exporting to tmp_path
 @pytest.fixture

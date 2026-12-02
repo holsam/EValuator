@@ -285,3 +285,43 @@ def regenerate(
     Regenerate a figure from its sidecar JSON
     '''
     visualiseFuncs.regenerate(sidecar, output)
+
+
+# ====================
+# Define subcommand: gui
+# ====================
+@evaluatorVisualise.command(name="gui", rich_help_panel="Visualise Commands")
+def gui(
+    tomogram: Annotated[
+        Path,
+        typer.Argument(help="Path to unsegmented tomogram MRC.", exists=True, file_okay=True, dir_okay=False, readable=True)
+    ],
+    csv: Annotated[
+        Path,
+        typer.Option("-c", "--csv", help="Path to EValuator analyse output CSV.", exists=True, file_okay=True, dir_okay=False, readable=True)
+    ],
+    labelled: Annotated[
+        Optional[Path],
+        typer.Option("--labelled", help="Path to labelled component MRC (output of [bold]label[/bold]). Optional: without it, diameters need centroid columns in the CSV.", exists=True, file_okay=True, dir_okay=False, readable=True)
+    ] = None,
+    output: Annotated[
+        Path,
+        typer.Option("-o", "--out-dir", help="Path to output directory. Exported figures will be written under '.../evaluator/visualise/'.", file_okay=False, dir_okay=True, writable=True)
+    ] = Path("."),
+    export_scale: Annotated[
+        Optional[float],
+        typer.Option("--export-scale", help="Export resolution as a multiple of the on-screen figure.", min=0.1)
+    ] = None,
+    overlay_style: Annotated[
+        Optional[Literal["both", "filled", "outlined"]],
+        typer.Option("-s", "--style", help="Segmentation overlay style.")
+    ] = None,
+    diameter_column: Annotated[
+        Optional[str],
+        typer.Option("--diameter-column", help="Analyse CSV column drawn as the diameter.")
+    ] = None,
+):
+    '''
+    Open an interactive visualise GUI: raw tomogram, segmentation and diameter layers, with figure export. Needs the [bold]gui[/bold] extra.
+    '''
+    visualiseFuncs.gui(tomogram, labelled, csv, output, export_scale=export_scale, overlay_style=overlay_style, diameter_column=diameter_column)

@@ -91,13 +91,18 @@ def _load_scene(tomogram, labelled, csv, params) -> renderutil.Scene:
     Validate and read the tomogram, labelled MRC and analyse CSV into one scene
     '''
     for path in (tomogram, labelled):
-        if not mrcutil.validateMRCFile(path):
+        if path is not None and not mrcutil.validateMRCFile(path):
             raise ValueError(f"{path.name} is not a valid MRC file and will not be processed.")
     lg.debug(f"visualise | Reading MRC files and CSV...")
-    tomo_data, _ = mrcutil.readMRCFile(tomogram)
-    seg_data, voxel_size_nm = mrcutil.readMRCFile(labelled)
-    table = renderutil.read_table(csv, labelled.name)
+    tomo_data, tomo_voxel_size_nm = mrcutil.readMRCFile(tomogram)
+    # without a labelled file the diameters need centroids in the csv
+    seg_data, voxel_size_nm = (None, tomo_voxel_size_nm) if labelled is None else mrcutil.readMRCFile(labelled)
+    table = renderutil.read_table(csv, _table_name(labelled, csv))
     return renderutil.make_scene(tomo_data, seg_data, table, voxel_size_nm, params)
+
+# _table_name: 'tomogram' value in the analyse csv that selects a figure's rows
+def _table_name(labelled, csv) -> str:
+    return renderutil.single_table_name(csv) if labelled is None else labelled.name
 
 # ====================
 # Define subcommand: overlay
@@ -191,6 +196,27 @@ def figure(
     exportutil.export_figure(scene, slice, layers, params, out_file, tomogram=tomogram, labelled=labelled, csv=csv, table_name=labelled.name)
     print(f"Figure saved to: {out_file}")
     print(f"Sidecar saved to: {out_file.with_name(out_file.name + exportutil.SIDECAR_SUFFIX)}\n")
+
+# ====================
+# Define subcommand: gui
+# ====================
+def gui(tomogram, labelled, csv, output, **overrides):
+    '''
+    Open the interactive visualise GUI
+    '''
+    try:
+        from evaluator.commands.visualise.gui import window
+    except ModuleNotFoundError as e:
+        if not (e.name or "").startswith("PySide6"):
+            raise
+        raise RuntimeError("The visualise gui needs PySide6. Install it with: pip install 'evaluator[gui]'") from e
+    lg.debug(f"visualise gui | Loading configuration file...")
+    config, evaluator_dir = confutil.load_config(output)
+    updates = {k: v for k, v in overrides.items() if v is not None}
+    params = config.visualise.model_copy(update=updates)
+    scene = _load_scene(tomogram, labelled, csv, params)
+    out_dir = pathutil.generate_command_output_dir(evaluator_dir, "visualise")
+    window.run(scene, params, sources=(tomogram, labelled, csv), out_dir=out_dir, table_name=_table_name(labelled, csv))
 
 # ====================
 # Define subcommand: regenerate

@@ -87,6 +87,13 @@ def read_table(csv_path: Path, labelled_name: str) -> pandas.DataFrame:
         raise ValueError(f'no rows for {labelled_name!r} in {csv_path.name!r}')
     return rows
 
+# single_table_name: the only 'tomogram' value in the analyse csv, for a figure without a labelled file
+def single_table_name(csv_path: Path) -> str:
+    names = pandas.read_csv(csv_path, usecols=['tomogram'])['tomogram'].unique()
+    if len(names) != 1:
+        raise ValueError(f'{csv_path.name!r} has rows for {len(names)} tomograms, pass the labelled file to pick one')
+    return str(names[0])
+
 # load_components: components with centroids and diameters from the analyse table (centroids come from the table when present, else from the labelled volume)
 def load_components(labelled: numpy.ndarray | None, table: pandas.DataFrame, voxel_size_nm: float | None, *, diameter_column: str) -> list[Component]:
     if diameter_column not in table.columns:

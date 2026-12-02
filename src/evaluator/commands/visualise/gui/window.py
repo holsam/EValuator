@@ -32,13 +32,14 @@ CACHE_SIZE: int = 64
 # MainWindow: canvas, layer presets, slice slider and figure export
 class MainWindow(QMainWindow):
     # __init__: build widgets (sources are tomogram, labelled and csv paths recorded in exported sidecars)
-    def __init__(self, scene: renderutil.Scene, params: VisualiseConfig, *, sources: tuple[Path, Path, Path], out_dir: Path) -> None:
+    def __init__(self, scene: renderutil.Scene, params: VisualiseConfig, *, sources: tuple[Path, Path | None, Path], out_dir: Path, table_name: str) -> None:
         super().__init__()
-        self.setWindowTitle(f'EValuator visualise: {sources[1].name}')
+        self.setWindowTitle(f'EValuator visualise: {(sources[1] or sources[0]).name}')
         self.scene = scene
         self.params = params
         self.sources = sources
         self.out_dir = out_dir
+        self.table_name = table_name
         self._cache: dict[tuple[int, renderutil.Layers], numpy.ndarray] = {}
         self.canvas = SliceCanvas()
         self.radios = [QRadioButton(text) for text in PRESETS]
@@ -108,7 +109,7 @@ class MainWindow(QMainWindow):
         try:
             self.out_dir.mkdir(parents=True, exist_ok=True)
             out = pathutil.checkUniqueFileName(out_dir=self.out_dir, command='visualise', orig_name=mrcutil.mrc_stem(self.sources[0]), vis_out=f'figure-z{z}', fmt=fmt)
-            exportutil.export_figure(self.scene, z, layers, self.params, out, tomogram=self.sources[0], labelled=self.sources[1], csv=self.sources[2], table_name=self.sources[1].name)
+            exportutil.export_figure(self.scene, z, layers, self.params, out, tomogram=self.sources[0], labelled=self.sources[1], csv=self.sources[2], table_name=self.table_name)
         except Exception as e:
             self.statusBar().showMessage(f'export failed: {e}', 10000)
             return
@@ -124,9 +125,9 @@ class MainWindow(QMainWindow):
         self.slider.setValue(self.slider.value() + steps)
 
 # run: show the window and block until it closes
-def run(scene: renderutil.Scene, params: VisualiseConfig, *, sources: tuple[Path, Path, Path], out_dir: Path) -> int:
+def run(scene: renderutil.Scene, params: VisualiseConfig, *, sources: tuple[Path, Path | None, Path], out_dir: Path, table_name: str) -> int:
     app = QApplication.instance() or QApplication([])
-    window = MainWindow(scene, params, sources=sources, out_dir=out_dir)
+    window = MainWindow(scene, params, sources=sources, out_dir=out_dir, table_name=table_name)
     window.resize(1280, 820)
     window.show()
     window.canvas.fit()

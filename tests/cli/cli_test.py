@@ -255,6 +255,19 @@ class TestVisualiseCLI:
         )
         assert result.exit_code != 0
 
+    def test_gui_missing_pyside_reports_install_hint(self, tmp_path, monkeypatch):
+        import builtins
+        real_import = builtins.__import__
+        def no_pyside(name, *args, **kwargs):
+            if name.startswith("PySide6"):
+                raise ModuleNotFoundError("No module named 'PySide6'", name="PySide6")
+            return real_import(name, *args, **kwargs)
+        tomo, lab, csv = self._figure_inputs(tmp_path)
+        monkeypatch.setattr(builtins, "__import__", no_pyside)
+        result = runner.invoke(evaluator, ["visualise", "gui", str(tomo), "--labelled", str(lab), "-c", str(csv), "-o", str(tmp_path)])
+        assert result.exit_code != 0
+        assert "evaluator[gui]" in str(result.exception)
+
 class TestConfigCLI:
     '''Config command CLI tests'''
     # Helper functions
