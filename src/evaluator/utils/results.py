@@ -84,6 +84,32 @@ def find_results(directory: Path, command: Command) -> dict[str, Path]:
     return {s: fallback for s in df['stem'].unique()} if 'stem' in df.columns else {}
 
 # ====================
+# Define collation and joining functions
+# ====================
+# collate: write every per-tomogram results file in a directory into one combined file, returns its path or None when the directory holds none
+def collate(directory: Path, command: Command, output_format: ioutil.OutputFormat) -> Path | None:
+    per_tomo = _per_tomo(directory, command)
+    if not per_tomo:
+        return None
+    records: list[dict] = []
+    for stem in sorted(per_tomo):
+        records.extend(ioutil.read_results(per_tomo[stem])[0])
+    parameters = {'command': command, 'n_files': len(per_tomo), 'sources': [per_tomo[s].name for s in sorted(per_tomo)]}
+    return ioutil.write_results(records, parameters, directory / collated_name(command), output_format).primary_path
+
+# join_results: inner join of analyse and model frames on (stem, label), plus the unmatched row counts on each side
+def join_results(analyse: pd.DataFrame, model: pd.DataFrame) -> tuple[pd.DataFrame, int, int]:
+    joined = analyse.merge(model, on=['stem', 'label'], how='inner', suffixes=('', '_model'))
+    return joined, len(analyse) - len(joined), len(model) - len(joined)
+
+# attach_fitted_diameter: left-join the fitted diameter onto analyse by (stem, label), masking unreliable fits
+def attach_fitted_diameter(analyse: pd.DataFrame, model: pd.DataFrame) -> pd.DataFrame:
+    fitted = model[['stem', 'label', SIZE_COL]].copy()
+    if 'reliability.is_reliable' in model.columns:
+        fitted[SIZE_COL] = fitted[SIZE_COL].where(model['reliability.is_reliable'].fillna(False).astype(bool))
+    return analyse.merge(fitted.drop_duplicates(['stem', 'label']), on=['stem', 'label'], how='left')
+
+# ====================
 # Define private helpers
 # ====================
 # _per_tomo: tomogram stem to its newest per-tomogram results file in a directory, so a rerun in another format supersedes the old file

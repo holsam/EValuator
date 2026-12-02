@@ -114,3 +114,66 @@ class TestFindResults:
 
     def test_empty_directory(self, tmp_path):
         assert resultsutil.find_results(tmp_path, 'model') == {}
+
+# ====================
+# Define collate tests
+# ====================
+class TestCollate:
+    def test_writes_every_per_tomogram_row(self, tmp_path):
+        _write_analyse(tmp_path, 'a_labelled', [1, 2])
+        _write_analyse(tmp_path, 'b_labelled', [1])
+        out = resultsutil.collate(tmp_path, 'analyse', 'json')
+        assert out == tmp_path / 'analyse_results_all.json'
+        records, params = ioutil.read_results(out)
+        assert len(records) == 3 and params['n_files'] == 2
+
+    def test_none_when_directory_holds_no_per_tomogram_files(self, tmp_path):
+        assert resultsutil.collate(tmp_path, 'model', 'json') is None
+
+    def test_rerun_does_not_double_count_its_own_output(self, tmp_path):
+        _write_analyse(tmp_path, 'a_labelled', [1, 2])
+        resultsutil.collate(tmp_path, 'analyse', 'json')
+        out = resultsutil.collate(tmp_path, 'analyse', 'json')
+        assert len(ioutil.read_results(out)[0]) == 2
+
+    def test_includes_files_from_earlier_runs(self, tmp_path):
+        _write_model(tmp_path, 'a_labelled', [1])
+        resultsutil.collate(tmp_path, 'model', 'json')
+        _write_model(tmp_path, 'b_labelled', [1])   # a later run covering only b
+        out = resultsutil.collate(tmp_path, 'model', 'json')
+        assert len(ioutil.read_results(out)[0]) == 2
+
+    def test_csv_collation_round_trips_through_load_results(self, tmp_path):
+        _write_analyse(tmp_path, 'a_labelled', [1, 2], 'csv')
+        out = resultsutil.collate(tmp_path, 'analyse', 'csv')
+        df = resultsutil.load_results(out, 'analyse')
+        assert len(df) == 2 and df['label'].tolist() == [1, 2]
+
+# ====================
+# Define join tests
+# ====================
+class TestJoin:
+    def _frames(self):
+        analyse = resultsutil.normalise(pd.DataFrame({'tomogram': ['t.mrc'] * 3, 'label': [1, 2, 3]}), 'analyse')
+        model = resultsutil.normalise(pd.DataFrame({
+            'source_file': ['/x/t_labelled.mrc'] * 2, 'label_id': [1, 9], 'radius': [10.0, 5.0],
+            'reliability.is_reliable': [True, False],
+        }), 'model')
+        return analyse, model
+
+    def test_join_matches_on_stem_and_label_and_counts_unmatched(self):
+        analyse, model = self._frames()
+        joined, a_only, m_only = resultsutil.join_results(analyse, model)
+        assert list(joined['label']) == [1] and (a_only, m_only) == (2, 1)
+
+    def test_attach_masks_unreliable_and_unmatched(self):
+        analyse, model = self._frames()
+        model.loc[model['label'] == 9, 'label'] = 2   # make the unreliable fit match analyse label 2
+        out = resultsutil.attach_fitted_diameter(analyse, model)
+        assert out[resultsutil.SIZE_COL].isna().tolist() == [False, True, True]
+        assert out[resultsutil.SIZE_COL].iloc[0] == 20.0
+
+    def test_attach_keeps_row_count_with_duplicate_model_rows(self):
+        analyse = resultsutil.normalise(pd.DataFrame({'tomogram': ['t.mrc'], 'label': [1]}), 'analyse')
+        model = resultsutil.normalise(pd.DataFrame({'source_file': ['/x/t.mrc', '/y/t.mrc'], 'label_id': [1, 1], 'radius': [5.0, 10.0]}), 'model')
+        assert len(resultsutil.attach_fitted_diameter(analyse, model)) == 1
