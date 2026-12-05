@@ -146,6 +146,10 @@ def overlay(
             readable=True,
         )
     ],
+    model: Annotated[
+        Optional[Path],
+        typer.Option("--model", help="Path to EValuator model results: a results file or the model output directory. Adds model_diameter_nm (twice the fitted radius, empty for unreliable fits) to the table; draw it with --diameter-column model_diameter_nm.", exists=True, file_okay=True, dir_okay=True, readable=True)
+    ] = None,
     # Define output option: output directory, defaults to current working directory
     output: Annotated[
         Path | None,
@@ -196,13 +200,13 @@ def overlay(
     # Define diameter_column option: analyse CSV column used for the circle size
     diameter_column: Annotated[
         Optional[str],
-        typer.Option("--diameter-column", help="Analyse CSV column drawn as the diameter.")
+        typer.Option("--diameter-column", help="Table column drawn as the diameter (an analyse column, or model_diameter_nm with --model).")
     ] = None,
 ):
     '''
     Overlay labelled EV components onto a tomogram and save as an image
     '''
-    visualiseFuncs.overlay(tomogram, labelled, csv, output, out_format, slice, export_mp4, diameters, diameter_text, overlay_style=overlay_style, n_slices=n_slices, diameter_column=diameter_column)
+    visualiseFuncs.overlay(tomogram, labelled, csv, output, out_format, slice, export_mp4, diameters, diameter_text, model=model, overlay_style=overlay_style, n_slices=n_slices, diameter_column=diameter_column)
 
 # ====================
 # Define subcommand: figure
@@ -257,15 +261,19 @@ def figure(
         Optional[Literal["both", "filled", "outlined"]],
         typer.Option("-s", "--style", help="Segmentation overlay style.")
     ] = None,
+    model: Annotated[
+        Optional[Path],
+        typer.Option("--model", help="Path to EValuator model results: a results file or the model output directory. Adds model_diameter_nm (twice the fitted radius, empty for unreliable fits) to the table; draw it with --diameter-column model_diameter_nm.", exists=True, file_okay=True, dir_okay=True, readable=True)
+    ] = None,
     diameter_column: Annotated[
         Optional[str],
-        typer.Option("--diameter-column", help="Analyse CSV column drawn as the diameter.")
+        typer.Option("--diameter-column", help="Table column drawn as the diameter (an analyse column, or model_diameter_nm with --model).")
     ] = None,
 ):
     '''
     Export one slice as a static figure (png, svg or pdf)
     '''
-    visualiseFuncs.figure(tomogram, labelled, csv, output, out_format, slice, segmentation, diameters, diameter_text, scale_bar, export_scale=export_scale, overlay_style=overlay_style, diameter_column=diameter_column)
+    visualiseFuncs.figure(tomogram, labelled, csv, output, out_format, slice, segmentation, diameters, diameter_text, scale_bar, model=model, export_scale=export_scale, overlay_style=overlay_style, diameter_column=diameter_column)
 
 # ====================
 # Define subcommand: regenerate
@@ -318,7 +326,7 @@ def gui(
     ] = None,
     diameter_column: Annotated[
         Optional[str],
-        typer.Option("--diameter-column", help="Analyse CSV column drawn as the diameter.")
+        typer.Option("--diameter-column", help="Table column drawn as the diameter (an analyse column, or model_diameter_nm with --model).")
     ] = None,
 ):
     '''
