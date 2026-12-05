@@ -15,7 +15,9 @@ from scipy import ndimage
 
 # Import internal EValuator objects
 from evaluator.commands.visualise.utils import display as displayutil
+from evaluator.utils import results as resultsutil
 from evaluator.utils.settings import lg
+from evaluator.utils.stems import tomo_stem
 
 # FIG_WIDTH_IN: fixed figure width so font sizes and line widths look the same for every tomogram
 FIG_WIDTH_IN: float = 6.0
@@ -76,15 +78,17 @@ def slice_radius(component: Component, z: float) -> float | None:
         return None
     return float(numpy.sqrt(radius ** 2 - dz ** 2))
 
-# read_table: rows of an analyse CSV that belong to one labelled file
-def read_table(csv_path: Path, labelled_name: str) -> pandas.DataFrame:
-    table = pandas.read_csv(csv_path)
+# read_table: rows of analyse results (a results file, or a directory of per-tomogram files) that belong to one labelled file
+def read_table(path: Path, labelled_name: str) -> pandas.DataFrame:
+    table = resultsutil.load_results(path, 'analyse', stem=tomo_stem(labelled_name))
+    if table.empty:
+        raise ValueError(f'no rows for {labelled_name!r} in {path.name!r}')
     missing = {'tomogram', 'label'} - set(table.columns)
     if missing:
-        raise ValueError(f'{csv_path.name!r} is missing columns {sorted(missing)!r}')
+        raise ValueError(f'{path.name!r} is missing columns {sorted(missing)!r}')
     rows = table[table['tomogram'] == labelled_name]
     if rows.empty:
-        raise ValueError(f'no rows for {labelled_name!r} in {csv_path.name!r}')
+        raise ValueError(f'no rows for {labelled_name!r} in {path.name!r}')
     return rows
 
 # load_components: components with centroids and diameters from the analyse table (centroids come from the table when present, else from the labelled volume)

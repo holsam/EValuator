@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 # Import internal EValuator objects
 from evaluator.commands.visualise.utils import render
+from evaluator.utils import io as ioutil
 
 # PARAMS: the config values the renderer reads
 PARAMS = SimpleNamespace(overlay_style='both', alpha_fill=0.35, contour_linewidth=1.0, label_fontsize=6, colourmap='tab20', figure_dpi=100, diameter_column='equiv_diameter_nm')
@@ -111,6 +112,17 @@ class TestReadTable:
         make_table().to_csv(path, index=False)
         with pytest.raises(ValueError, match='no rows'):
             render.read_table(path, 'absent.mrc')
+
+    def test_directory_reads_only_the_matching_tomogram_file(self, tmp_path):
+        ioutil.write_results(make_table().to_dict('records'), {}, tmp_path / 'lab_analyse_results', 'json')
+        other = tmp_path / 'other_analyse_results.json'
+        other.write_text('not json')   # would raise if it were read
+        assert len(render.read_table(tmp_path, 'lab.mrc')) == 1
+
+    def test_missing_stem_in_directory_raises_no_rows(self, tmp_path):
+        ioutil.write_results(make_table().to_dict('records'), {}, tmp_path / 'lab_analyse_results', 'json')
+        with pytest.raises(ValueError, match='no rows'):
+            render.read_table(tmp_path, 'absent.mrc')
 
 # Define draw_slice and render_slice tests
 class TestRenderSlice:

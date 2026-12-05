@@ -139,10 +139,10 @@ def overlay(
         Path,
         typer.Option(
             "-c", "--csv",
-            help="Path to EValuator analyse output CSV. Only labels present in this CSV will be overlaid.",
+            help="Path to EValuator analyse results: a results file or the analyse output directory. Only labels present in the results will be overlaid.",
             exists=True,
             file_okay=True,
-            dir_okay=False,
+            dir_okay=True,
             readable=True,
         )
     ],
@@ -219,7 +219,7 @@ def figure(
     ],
     csv: Annotated[
         Path,
-        typer.Option("-c", "--csv", help="Path to EValuator analyse output CSV.", exists=True, file_okay=True, dir_okay=False, readable=True)
+        typer.Option("-c", "--csv", help="Path to EValuator analyse results: a results file or the analyse output directory.", exists=True, file_okay=True, dir_okay=True, readable=True)
     ],
     slice: Annotated[
         int,
@@ -302,7 +302,7 @@ def gui(
     ] = None,
     csv: Annotated[
         Optional[Path],
-        typer.Option("-c", "--csv", help="Path to EValuator analyse output CSV. Optional: can be chosen in the window.", exists=True, file_okay=True, dir_okay=False, readable=True)
+        typer.Option("-c", "--csv", help="Path to EValuator analyse results: a results file or the analyse output directory. Optional: can be chosen in the window.", exists=True, file_okay=True, dir_okay=True, readable=True)
     ] = None,
     output: Annotated[
         Path,

@@ -16,6 +16,7 @@ from evaluator.commands.visualise.gui import sources as sourceutil
 from evaluator.commands.visualise.gui.window import MainWindow
 from evaluator.commands.visualise.utils import render as renderutil
 from evaluator.commands.visualise.visualise import _open_scene
+from evaluator.utils import io as ioutil
 from export_unit_test import PARAMS, write_inputs
 
 # app: one QApplication for the session
@@ -82,6 +83,12 @@ class TestSources:
         _, _, csv = write_inputs(tmp_path, labelled_name='lab.mrc')
         (source,) = sourceutil.list_sources(csv, tmp_path, None)
         assert source.labelled == tmp_path / 'lab.mrc' and source.tomogram is None
+
+    def test_lists_tomograms_from_a_directory_of_per_tomogram_files(self, tmp_path):
+        for name in ('a', 'b'):
+            ioutil.write_results([{'tomogram': f'{name}_labelled.mrc', 'label': 1}], {}, tmp_path / f'{name}_labelled_analyse_results', 'json')
+        sources = sourceutil.list_sources(tmp_path, None, None)
+        assert [s.name for s in sources] == ['a_labelled.mrc', 'b_labelled.mrc']
 
 # Define sources tab tests
 class TestSourcesTab:

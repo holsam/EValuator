@@ -6,10 +6,10 @@ EValuator: finds the files for each analysed tomogram under a source directory
 import re
 from dataclasses import dataclass
 from pathlib import Path
-import pandas
 
 # Import internal EValuator objects
 from evaluator.utils import mrc as mrcutil
+from evaluator.utils import results as resultsutil
 
 # LABELLED_SUFFIX: label writes <segmentation>_labelled.mrc, or _labelled-N when that name is taken
 LABELLED_SUFFIX: re.Pattern[str] = re.compile(r'_labelled(-\d+)?$')
@@ -49,7 +49,10 @@ def _tomogram_for(labelled_name: str, tomogram_index: dict[str, Path]) -> Path |
 def list_sources(csv: Path, labelled_dir: Path | None, tomogram_dir: Path | None) -> list[Source]:
     labelled_index = _index_mrc(labelled_dir)
     tomogram_index = _index_mrc(tomogram_dir)
-    names = pandas.read_csv(csv, usecols=['tomogram'])['tomogram'].dropna().astype(str).unique()
+    table = resultsutil.load_results(csv, 'analyse')
+    if 'tomogram' not in table.columns:
+        raise ValueError(f'{csv.name!r} has no tomogram column')
+    names = table['tomogram'].dropna().astype(str).unique()
     sources: list[Source] = []
     for name in names:
         sources.append(Source(name, labelled_index.get(name), _tomogram_for(name, tomogram_index)))

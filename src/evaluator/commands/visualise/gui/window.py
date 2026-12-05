@@ -35,7 +35,7 @@ CACHE_SIZE: int = 64
 Loader = Callable[[Path, Path | None, Path, str], renderutil.Scene]
 
 # CSV_FILTER: file dialog filter for the analyse csv
-CSV_FILTER: str = 'Analyse CSV (*.csv);;All files (*)'
+CSV_FILTER: str = 'Analyse results (*.csv *.json);;All files (*)'
 
 # MainWindow: sources tab to pick the directory and csv, visualise tab to open tomograms and check diameters
 class MainWindow(QMainWindow):
