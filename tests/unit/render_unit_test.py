@@ -100,6 +100,11 @@ class TestLoadComponents:
         with pytest.raises(ValueError, match='no centroid columns'):
             render.load_components(None, make_table(), VOX_NM, diameter_column='equiv_diameter_nm')
 
+    def test_non_finite_diameter_is_skipped(self):
+        table = make_table_with_centroid()
+        table['equiv_diameter_nm'] = float('nan')
+        assert render.load_components(None, table, VOX_NM, diameter_column='equiv_diameter_nm') == []
+
 # Define read_table tests
 class TestReadTable:
     def test_filters_to_the_labelled_file(self, tmp_path):
@@ -112,6 +117,31 @@ class TestReadTable:
         make_table().to_csv(path, index=False)
         with pytest.raises(ValueError, match='no rows'):
             render.read_table(path, 'absent.mrc')
+
+    def _analyse_and_model(self, tmp_path):
+        analyse = tmp_path / 'a.csv'
+        pandas.DataFrame({'tomogram': ['lab.mrc'] * 2, 'label': [1, 2], 'equiv_diameter_nm': [50.0, 60.0]}).to_csv(analyse, index=False)
+        model_dir = tmp_path / 'model'
+        model_dir.mkdir()
+        ioutil.write_results([
+            {'source_file': '/x/lab.mrc', 'label_id': 1, 'radius': 25.0, 'reliability': {'is_reliable': True}},
+            {'source_file': '/x/lab.mrc', 'label_id': 2, 'radius': 30.0, 'reliability': {'is_reliable': False}},
+        ], {}, model_dir / 'lab_model_results', 'json')
+        return analyse, model_dir
+
+    def test_model_adds_fitted_diameter_and_masks_unreliable_fits(self, tmp_path):
+        analyse, model_dir = self._analyse_and_model(tmp_path)
+        table = render.read_table(analyse, 'lab.mrc', model_dir)
+        assert table['model_diameter_nm'].iloc[0] == 50.0
+        assert pandas.isna(table['model_diameter_nm'].iloc[1])
+
+    def test_model_without_rows_for_the_tomogram_raises(self, tmp_path):
+        analyse, _ = self._analyse_and_model(tmp_path)
+        other = tmp_path / 'other'
+        other.mkdir()
+        ioutil.write_results([{'source_file': '/x/zzz.mrc', 'label_id': 1, 'radius': 1.0}], {}, other / 'zzz_model_results', 'json')
+        with pytest.raises(ValueError, match='no model rows'):
+            render.read_table(analyse, 'lab.mrc', other)
 
     def test_directory_reads_only_the_matching_tomogram_file(self, tmp_path):
         ioutil.write_results(make_table().to_dict('records'), {}, tmp_path / 'lab_analyse_results', 'json')

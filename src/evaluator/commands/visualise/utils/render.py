@@ -78,8 +78,8 @@ def slice_radius(component: Component, z: float) -> float | None:
         return None
     return float(numpy.sqrt(radius ** 2 - dz ** 2))
 
-# read_table: rows of analyse results (a results file, or a directory of per-tomogram files) that belong to one labelled file
-def read_table(path: Path, labelled_name: str) -> pandas.DataFrame:
+# read_table: rows of analyse results (a results file, or a directory of per-tomogram files) that belong to one labelled file, with fitted diameter from model results attached when given
+def read_table(path: Path, labelled_name: str, model: Path | None = None) -> pandas.DataFrame:
     table = resultsutil.load_results(path, 'analyse', stem=tomo_stem(labelled_name))
     if table.empty:
         raise ValueError(f'no rows for {labelled_name!r} in {path.name!r}')
@@ -89,6 +89,11 @@ def read_table(path: Path, labelled_name: str) -> pandas.DataFrame:
     rows = table[table['tomogram'] == labelled_name]
     if rows.empty:
         raise ValueError(f'no rows for {labelled_name!r} in {path.name!r}')
+    if model is not None:
+        fitted = resultsutil.load_results(model, 'model', stem=tomo_stem(labelled_name))
+        if fitted.empty:
+            raise ValueError(f'no model rows for {labelled_name!r} in {model.name!r}')
+        rows = resultsutil.attach_fitted_diameter(rows, fitted)
     return rows
 
 # load_components: components with centroids and diameters from the analyse table (centroids come from the table when present, else from the labelled volume)
@@ -102,6 +107,10 @@ def load_components(labelled: numpy.ndarray | None, table: pandas.DataFrame, vox
     components: list[Component] = []
     for row in table.to_dict('records'):
         label = int(row['label'])
+        diameter = float(row[diameter_column])
+        if not numpy.isfinite(diameter):
+            lg.warning(f'label {label} has no {diameter_column!r} value (for model diameters: an unreliable or missing fit), no circle drawn')
+            continue
         if has_centroids:
             centroid = tuple(float(row[c]) for c in CENTROID_COLUMNS)
         else:
@@ -117,7 +126,6 @@ def load_components(labelled: numpy.ndarray | None, table: pandas.DataFrame, vox
         if unit == 'nm' and not (vox_nm and vox_nm == vox_nm):
             raise ValueError(f'label {label}: diameter is in nm but no voxel size is in the MRC header or the table')
         scale = float(vox_nm) if unit == 'nm' else 1.0
-        diameter = float(row[diameter_column])
         flagged = not bool(row.get('is_vesicle_like', True))
         components.append(Component(label, centroid, diameter / scale, diameter, unit, flagged))
     return components
