@@ -20,6 +20,8 @@ from evaluator.utils.figures.format import pretty_column
 from evaluator.commands.viewer.utils import dispatch as dispatchutil
 from evaluator.commands.viewer.utils import gallery as galleryutil
 from evaluator.commands.viewer.utils import mesh as meshutil
+from evaluator.utils import io as ioutil
+from evaluator.utils import results as resultsutil
 from evaluator.utils import stems as stemutil
 from evaluator.commands.viewer.utils import theme as themeutil
 from evaluator.commands.viewer.utils.export import export_filtered_csv
@@ -98,28 +100,22 @@ class TestPrettyColumn:
 # ====================
 class TestJoinAnalyseModel:
     def _analyse(self):
-        return pd.DataFrame({
-            'tomogram': ['t1_labelled.mrc', 't1_labelled.mrc', 't2_labelled.mrc'],
-            'label': [1, 2, 1],
-            'equiv_diameter_nm': [30.0, 40.0, 55.0],
-        })
+        return resultsutil.normalise(pd.DataFrame({
+            'tomogram': ['t1_labelled.mrc', 't1_labelled.mrc'],
+            'label': [1, 2],
+            'equiv_diameter_nm': [30.0, 40.0],
+        }), 'analyse')
 
     def _model(self):
-        return pd.DataFrame({
+        return resultsutil.normalise(pd.DataFrame({
             'source_file': ['t1_labelled.mrc', 't1_labelled.mrc'],
             'label_id': [1, 2],
             'radius': [16.0, 21.0],
-        })
-
-    def test_stem_filter_selects_only_matching_rows(self):
-        '''Only rows whose tomogram/source_file stem (minus `_labelled`) matches are kept'''
-        joined, _, _ = join_analyse_model(self._analyse(), self._model(), 't1')
-        assert len(joined) == 2
-        assert set(joined['label']) == {1, 2}
+        }), 'model')
 
     def test_outer_merge_on_label(self):
-        '''analyse.label joins model.label_id'''
-        joined, analyse_names, model_names = join_analyse_model(self._analyse(), self._model(), 't1')
+        '''analyse.label joins model.label_id on the shared stem'''
+        joined, analyse_names, model_names = join_analyse_model(self._analyse(), self._model())
         row = joined[joined['label'] == 1].iloc[0]
         assert row['equiv_diameter_nm'] == 30.0
         assert row['radius'] == 16.0
@@ -127,30 +123,29 @@ class TestJoinAnalyseModel:
         assert 'radius' in model_names
 
     def test_include_column_added_true(self):
-        joined, _, _ = join_analyse_model(self._analyse(), self._model(), 't1')
+        joined, _, _ = join_analyse_model(self._analyse(), self._model())
         assert joined['include'].all()
 
     def test_include_seeded_from_is_vesicle_like(self):
         analyse = self._analyse()
-        analyse['is_vesicle_like'] = [True, False, True]
-        joined, _, _ = join_analyse_model(analyse, self._model(), 't1')
+        analyse['is_vesicle_like'] = [True, False]
+        joined, _, _ = join_analyse_model(analyse, self._model())
         by_label = dict(zip(joined['label'], joined['include']))
-        assert by_label[1] is True or by_label[1] == True
+        assert by_label[1] == True
         assert by_label[2] == False
 
     def test_analyse_only(self):
-        joined, analyse_names, model_names = join_analyse_model(self._analyse(), None, 't2')
-        assert len(joined) == 1 and joined.iloc[0]['equiv_diameter_nm'] == 55.0
+        joined, analyse_names, model_names = join_analyse_model(self._analyse().iloc[[0]], None)
+        assert len(joined) == 1 and joined.iloc[0]['equiv_diameter_nm'] == 30.0
         assert 'label' in analyse_names and 'label' in model_names
 
-    def test_model_only_renames_label_id_to_label(self):
-        joined, _, model_names = join_analyse_model(None, self._model(), 't1')
-        assert 'label' in joined.columns and 'label_id' not in joined.columns
-        assert set(joined['label']) == {1, 2}
+    def test_model_only_has_label_column(self):
+        joined, _, model_names = join_analyse_model(None, self._model())
+        assert set(joined['label']) == {1, 2} and 'stem' not in joined.columns
 
-    def test_no_match_returns_empty_frame(self):
-        joined, _, _ = join_analyse_model(self._analyse(), self._model(), 'nope')
-        assert joined.empty
+    def test_no_frames_returns_empty_frame_with_include(self):
+        joined, _, _ = join_analyse_model(None, None)
+        assert joined.empty and 'include' in joined.columns
 
 # ====================
 # Define tests for viewer/utils/theme.py
@@ -433,6 +428,13 @@ class TestGalleryScan:
         dirs = galleryutil.default_stage_dirs(root)
         results = galleryutil.scan_stage_dirs(dirs)
         assert [r.stem for r in results] == ['t1']
+
+    def test_scan_finds_per_tomogram_analyse_file(self, tmp_path):
+        root = self._make_tree(tmp_path)
+        (root / 'analyse' / 'evaluator-analyse_results.csv').unlink()
+        path = ioutil.write_results([{'tomogram': 't1_labelled.mrc', 'label': 1}], {}, root / 'analyse' / 't1_labelled_analyse_results', 'json').primary_path
+        rs = galleryutil.scan_stage_dirs(galleryutil.default_stage_dirs(root))[0]
+        assert rs.analyse_csv == path and rs.n_vesicles == 1
 
     def test_scan_populates_paths_and_counts(self, tmp_path):
         root = self._make_tree(tmp_path)

@@ -13,8 +13,8 @@ import pandas as pd, plotly.graph_objects as go, streamlit as st, subprocess, sy
 from pathlib import Path
 
 # Import EValuator utilities
-from evaluator.utils import io as ioutil
 from evaluator.utils import mrc as mrcutil
+from evaluator.utils import results as resultsutil
 from evaluator.utils.figures import plots as plotutil
 from evaluator.utils.figures.format import pretty_column
 
@@ -176,9 +176,9 @@ VIEW_LABELS = {'raw': 'Raw tomogram', 'binary': 'Binary segmentation', 'labelled
 # Load results tables and cache on source path
 # ====================
 def _build_results(stem: str, analyse_csv, model_results_path):
-    analyse_df = pd.read_csv(analyse_csv) if analyse_csv else None
-    model_df = pd.DataFrame(ioutil.read_results(model_results_path)[0]) if model_results_path else None
-    joined, _a_names, _m_names = join_analyse_model(analyse_df, model_df, stem)
+    analyse_df = resultsutil.load_results(analyse_csv, 'analyse', stem=stem) if analyse_csv else None
+    model_df = resultsutil.load_results(model_results_path, 'model', stem=stem) if model_results_path else None
+    joined, _a_names, _m_names = join_analyse_model(analyse_df, model_df)
 
     # Flatten nested-dict columns (model reliability/sphere_fit/ellipsoid_fit) into real columns
     for col in list(joined.columns):
