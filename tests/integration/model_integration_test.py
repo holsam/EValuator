@@ -7,6 +7,7 @@ import json, numpy as np, pytest, tomllib
 # Import internal dependencies
 # ====================
 from evaluator.commands.model.model import model_evs
+from evaluator.utils import config as confutil
 from evaluator.utils.mrc import readMRCFile, writeMRCFile
 
 # ====================
@@ -30,6 +31,12 @@ MAX_PLAUSIBLE_RADIUS_NM = R_OUTER_MAX * VOX_NM
 # ====================
 # Define module functions/fixtures
 # ====================
+# _pin_json: write a config pinning json output, since the shipped default format is csv
+def _pin_json(out: Path) -> None:
+    config_path = out / 'evaluator' / 'config.toml'
+    confutil.create_default_config(config_path)
+    config_path.write_text(config_path.read_text().replace('format = "csv"', 'format = "json"'))
+
 def _results_json(model_dir, input_path):
     return model_dir / f'{input_path.stem}_model_results.json'
 
@@ -40,6 +47,7 @@ def _fitted_mrc(model_dir, input_path):
 def model_output(labelled_path, tmp_path_factory):
     '''Run model once on the cached labelled MRC and return the output directory.'''
     out = tmp_path_factory.mktemp('model_output')
+    _pin_json(out)
     model_evs(labelled_path, out)
     model_dir = out / 'evaluator' / 'model'
     assert model_dir.exists(), (
@@ -140,6 +148,7 @@ class TestModelFittedMRC:
 class TestModelConfigOverrides:
     def test_overrides_recorded_in_params_toml(self, labelled_path, tmp_path):
         '''Overrides must be captured in provenance/params.toml.'''
+        _pin_json(tmp_path)
         model_evs(labelled_path, tmp_path, rmse_relative_max=0.5, min_points=5)
         params_path = tmp_path / 'evaluator' / 'model' / 'params.toml'
         data = tomllib.loads(params_path.read_text())
@@ -161,6 +170,7 @@ class TestModelConfigOverrides:
         '''
         A deliberately unreachable min_points threshold must flip every synthetic EV to unreliable, confirming the override reaches _assess_reliability rather than only being recorded in provenance.
         '''
+        _pin_json(tmp_path)
         model_evs(labelled_path, tmp_path, min_points=10_000_000)
         results_path = tmp_path / 'evaluator' / 'model' / 'test_segmentation_labelled_model_results.json'
         payload = json.loads(results_path.read_text())
