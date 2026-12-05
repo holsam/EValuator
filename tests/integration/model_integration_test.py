@@ -6,7 +6,7 @@ import json, numpy as np, pytest, tomllib
 # ====================
 # Import internal dependencies
 # ====================
-from evaluator.commands.model.model import model_evs
+from evaluator.commands.model.model import model_batch, model_evs
 from evaluator.utils import config as confutil
 from evaluator.utils.mrc import readMRCFile, writeMRCFile
 
@@ -177,3 +177,30 @@ class TestModelConfigOverrides:
         for record in payload['results']:
             assert record['reliability']['is_reliable'] is False
             assert record['reliability']['count_ok'] is False
+# ====================
+# Define collation tests
+# ====================
+class TestModelCollation:
+    def test_batch_writes_collated_file_with_every_record(self, labelled_path, tmp_path):
+        _pin_json(tmp_path)
+        model_batch(labelled_path, tmp_path)
+        model_dir = tmp_path / 'evaluator' / 'model'
+        (per_tomo,) = model_dir.glob('*_model_results.json')
+        collated = json.loads((model_dir / 'model_results_all.json').read_text())
+        assert collated['results'] == json.loads(per_tomo.read_text())['results']
+
+    def test_no_collation_skips_the_combined_file(self, labelled_path, tmp_path):
+        _pin_json(tmp_path)
+        model_batch(labelled_path, tmp_path, collate=False)
+        model_dir = tmp_path / 'evaluator' / 'model'
+        assert list(model_dir.glob('*_model_results.json')) and not list(model_dir.glob('model_results_all.*'))
+
+    def test_csv_format_writes_params_sidecar_per_file(self, labelled_path, tmp_path):
+        config_path = tmp_path / 'evaluator' / 'config.toml'
+        confutil.create_default_config(config_path)
+        config_path.write_text(config_path.read_text().replace('format = "json"', 'format = "csv"'))
+        model_batch(labelled_path, tmp_path, max_workers=1)
+        model_dir = tmp_path / 'evaluator' / 'model'
+        (per_tomo,) = model_dir.glob('*_model_results.csv')
+        assert (model_dir / f'{per_tomo.stem}.params.toml').exists()
+        assert (model_dir / 'params.toml').exists()

@@ -18,6 +18,7 @@ from evaluator.utils import config as confutil
 from evaluator.utils import io
 from evaluator.utils import mrc as mrcutil
 from evaluator.utils import paths as pathutil
+from evaluator.utils import results as resultsutil
 from evaluator.utils.settings import lg
 
 # ====================
@@ -29,15 +30,19 @@ from evaluator.commands.model.utils.reconstruction import build_fitted_mrc
 # ====================
 # model_evs: orchestration logic for model command
 # ====================
-def model_batch(input_path, output_dir, max_workers=None, **overrides) -> None:
+def model_batch(input_path, output_dir, max_workers=None, *, collate: bool | None = None, **overrides) -> None:
     '''
-    Resolve input_path (file or directory) to labelled MRC files and model each in parallel
+    Resolve input_path (file or directory) to labelled MRC files and model each in parallel, then collate the per-tomogram results unless disabled
     '''
     mrc_files = batchutil.resolve_mrc_inputs(input_path)
-    config, _ = confutil.load_config(output_dir)
+    config, evaluator_dir = confutil.load_config(output_dir)
     max_workers = max_workers if max_workers is not None else config.model.max_workers
     worker = partial(model_evs, output_dir=output_dir, **overrides)
     batchutil.run_batch(mrc_files, worker=worker, desc="Labelled files processed", max_workers=max_workers)
+    if config.output.collate if collate is None else collate:
+        collated = resultsutil.collate(evaluator_dir / "model", 'model', config.output.format)
+        if collated is not None:
+            lg.info("model | Collated results saved to: {}", collated)
 
 # ====================
 # model_evs: orchestration logic for individual MRC file
@@ -92,7 +97,7 @@ def model_evs(
     write_result = io.write_results(
         records=records,
         parameters=provenance,
-        output_path=out_dir/f"{mrcutil.mrc_stem(input_file)}_model_results",
+        output_path=out_dir / resultsutil.per_tomo_name(mrcutil.mrc_stem(input_file), 'model'),
         output_format=config.output.format,
     )
 
