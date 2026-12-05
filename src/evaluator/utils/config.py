@@ -29,7 +29,8 @@ class LogConfig(_Section):
 
 class OutputConfig(_Section):
     '''Global configuration parameters for output files'''
-    format: Literal['csv', 'json'] = 'json'
+    format: Literal['csv', 'json'] = 'csv'
+    collate: bool = Field(True, description='After analyse and model runs, also write the per-tomogram results as one combined <command>_results_all file')
 
 
 class LabelConfig(_Section):
