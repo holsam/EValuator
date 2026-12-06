@@ -180,14 +180,6 @@ def _build_results(stem: str, analyse_csv, model_results_path):
     model_df = resultsutil.load_results(model_results_path, 'model', stem=stem) if model_results_path else None
     joined, _a_names, _m_names = join_analyse_model(analyse_df, model_df)
 
-    # Flatten nested-dict columns (model reliability/sphere_fit/ellipsoid_fit) into real columns
-    for col in list(joined.columns):
-        vals = joined[col].dropna()
-        if not vals.empty and all(isinstance(v, dict) for v in vals):
-            exp = pd.json_normalize(joined[col].apply(lambda v: v if isinstance(v, dict) else {}).tolist()).add_prefix(f'{col}.')
-            exp.index = joined.index
-            joined = pd.concat([joined.drop(columns=[col]), exp], axis=1)
-
     def origin(c):
         return 'model' if (c in _m_names or c.split('.', 1)[0] in _m_names) else 'analyse'
 
