@@ -6,8 +6,9 @@ import numpy as np, pytest
 # ====================
 # Import internal dependencies
 # ====================
-from evaluator.commands.label.utils.geometric_proxies import estimateCentroidRadius, estimateArcCoverage
-from evaluator.commands.label.utils.merge import findMergeGroups, applyMerges
+from evaluator.commands.label.utils.geometric_proxies import estimateCentroidRadius, estimateArcCoverage, estimateShellFraction, estimateFitRmse, fitSphere
+from evaluator.commands.label.utils.filters import sphereOvershoot
+from evaluator.commands.label.utils.merge import findMergeGroups, applyMerges, findNestedDuplicates, _overlapFraction
 from evaluator.utils.config import LabelConfig
 
 # ====================
@@ -74,6 +75,91 @@ class TestEstimateArcCoverage:
 
     def test_empty_points_returns_zero(self):
         assert estimateArcCoverage(np.empty((0, 3)), np.zeros(3), 1.0) == 0.0
+
+# ====================
+# Define sphere-fit tests
+# ====================
+class TestSphereFit:
+    def test_fit_recovers_centre_and_radius(self):
+        centre, radius = fitSphere(_sphere_points(centre=(5.0, -3.0, 2.0), radius=12.0))
+        assert np.allclose(centre, (5.0, -3.0, 2.0), atol=0.1) and abs(radius - 12.0) < 0.1
+
+    def test_fit_locates_shallow_cap(self):
+        centre, radius = fitSphere(_cap_points(centre=(0, 0, 0), pole=(0, 0, 1), half_angle_deg=40.0))
+        assert abs(radius - 10.0) < 0.5
+
+    def test_rmse_zero_on_surface_high_on_sheet(self):
+        pts = _sphere_points()
+        assert estimateFitRmse(pts, np.zeros(3), 10.0) < 1e-6
+        sheet = np.c_[np.random.default_rng(2).uniform(-30, 30, size=(500, 2)), np.zeros(500)]
+        assert estimateFitRmse(sheet, np.zeros(3), 10.0) > 5.0
+
+# ====================
+# Define shell-fraction estimator tests
+# ====================
+class TestEstimateShellFraction:
+    def test_sphere_surface_near_one(self):
+        assert estimateShellFraction(_sphere_points(), np.zeros(3), 10.0, 2.5) > 0.9
+
+    def test_solid_ball_low(self):
+        rng = np.random.default_rng(1)
+        pts = rng.uniform(-1, 1, size=(4000, 3))
+        pts = pts[np.linalg.norm(pts, axis=1) <= 1] * 10
+        assert estimateShellFraction(pts, np.zeros(3), 10.0, 2.5) < 0.6
+
+    def test_empty_points_returns_zero(self):
+        assert estimateShellFraction(np.empty((0, 3)), np.zeros(3), 1.0, 2.5) == 0.0
+
+# ====================
+# Define sphere overshoot tests
+# ====================
+class TestSphereOvershoot:
+    def test_inside_volume_is_zero(self):
+        assert sphereOvershoot(np.array([50.0, 50.0, 50.0]), 20.0, (100, 100, 100)) == 0.0
+
+    def test_flush_with_face_is_zero_and_cut_sphere_positive(self):
+        assert sphereOvershoot(np.array([50.0, 20.0, 50.0]), 20.0, (100, 100, 100)) == 0.0
+        assert sphereOvershoot(np.array([50.0, 0.0, 50.0]), 20.0, (100, 100, 100)) == pytest.approx(0.5)
+
+    def test_z_faces_ignored(self):
+        assert sphereOvershoot(np.array([0.0, 50.0, 50.0]), 20.0, (100, 100, 100)) == 0.0
+
+# ====================
+# Define duplicate detection tests
+# ====================
+class TestFindNestedDuplicates:
+    def test_concentric_keeps_larger_component(self):
+        # off-centre nest (not the concentric signature): the smaller component is dropped
+        spheres = {1: (np.zeros(3), 80.0, 1000), 2: (np.array([30.0, 0, 0]), 50.0, 400)}
+        assert findNestedDuplicates(spheres, 0.5) == [2]
+
+    def test_separate_spheres_kept_and_disabled_when_zero(self):
+        spheres = {1: (np.zeros(3), 40.0, 1000), 2: (np.array([100.0, 0, 0]), 40.0, 900)}
+        assert findNestedDuplicates(spheres, 0.5) == []
+        near = {1: (np.zeros(3), 40.0, 1000), 2: (np.array([1.0, 0, 0]), 40.0, 900)}
+        assert findNestedDuplicates(near, 0.0) == []
+
+    def test_overlap_pruning(self):
+        # two equal spheres, centres 0.8 diameters apart: not concentric by centre_frac but heavily overlapping
+        overlapping = {1: (np.zeros(3), 40.0, 1000), 2: (np.array([30.0, 0, 0]), 40.0, 900)}
+        assert findNestedDuplicates(overlapping, 0.0, 0.1) == [2]
+        assert findNestedDuplicates(overlapping, 0.0, 1.0) == []
+        touching = {1: (np.zeros(3), 40.0, 1000), 2: (np.array([75.0, 0, 0]), 40.0, 900)}
+        assert findNestedDuplicates(touching, 0.0, 0.1) == []
+
+    def test_concentric_multilamellar_pair_kept(self):
+        # inner vesicle at the same centre with clearly smaller radius: kept even though fully inside
+        multilamellar = {1: (np.zeros(3), 80.0, 1000), 2: (np.array([2.0, 0, 0]), 50.0, 400)}
+        assert findNestedDuplicates(multilamellar, 0.5, 0.35) == []
+        # same radius at the same centre is a repeated fit, still dropped
+        repeated = {1: (np.zeros(3), 80.0, 1000), 2: (np.array([2.0, 0, 0]), 78.0, 400)}
+        assert findNestedDuplicates(repeated, 0.5, 0.35) == [2]
+
+class TestOverlapFraction:
+    def test_limits(self):
+        assert _overlapFraction(100.0, 20.0, 30.0) == 0.0
+        assert _overlapFraction(5.0, 20.0, 30.0) == 1.0
+        assert _overlapFraction(30.0, 20.0, 20.0) == pytest.approx(11 / 128)  # pi (2r-d)^2 (d+4r) / 12 over 4/3 pi r^3 at r=20, d=30
 
 # ====================
 # Define merge heuristic tests

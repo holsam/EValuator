@@ -82,3 +82,39 @@ def estimateArcCoverage(points: numpy.ndarray, centroid: numpy.ndarray, radius_e
     lon_idx = numpy.clip(((lon + 180) / 360 * n_lon_bins).astype(int), 0, n_lon_bins - 1)
     occupied = set(zip(lat_idx.tolist(), lon_idx.tolist()))
     return len(occupied) / ARC_COVERAGE_N_BINS
+
+
+# =========================
+# DEFINE FUNCTION: fitSphere
+# =========================
+def fitSphere(points: numpy.ndarray) -> tuple[numpy.ndarray, float]:
+    '''
+    Algebraic least-squares sphere fit
+    '''
+    A = numpy.c_[2 * points, numpy.ones(len(points))]
+    solution = numpy.linalg.lstsq(A, (points ** 2).sum(1), rcond=None)[0]
+    centre = solution[:3]
+    return centre, float(numpy.sqrt(max(solution[3] + centre @ centre, 0.0)))
+
+# =========================
+# DEFINE FUNCTION: estimateShellFraction
+# =========================
+def estimateShellFraction(points: numpy.ndarray, centre: numpy.ndarray, radius: float, tolerance: float) -> float:
+    '''
+    Fraction of points within an absolute tolerance (same units as the points) of the sphere surface
+    '''
+    if radius <= 0 or len(points) == 0:
+        return 0.0
+    distances = numpy.linalg.norm(points - centre, axis=1)
+    return float(numpy.mean(numpy.abs(distances - radius) <= tolerance))
+
+# =========================
+# DEFINE FUNCTION: estimateFitRmse
+# =========================
+def estimateFitRmse(points: numpy.ndarray, centre: numpy.ndarray, radius: float) -> float:
+    '''
+    Root-mean-square distance of points from the sphere surface (same units as the points)
+    '''
+    if len(points) == 0:
+        return 0.0
+    return float(numpy.sqrt(numpy.mean((numpy.linalg.norm(points - centre, axis=1) - radius) ** 2)))
