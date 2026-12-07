@@ -252,3 +252,29 @@ class TestLabelDtype:
         """An empty volume has no labels and must not raise on max()."""
         from evaluator.commands.label.label import labelDtype
         assert labelDtype(np.zeros((0, 4, 4), dtype=np.int32)) is np.uint16
+
+# ====================
+# Define RANSAC split tests
+# ====================
+class TestSplitComponents:
+    def test_peels_sphere_off_flat_sheet(self):
+        from evaluator.commands.label.utils.split import splitComponents
+        vol = np.zeros((60, 80, 80), dtype=np.uint16)
+        vol[5:8, 5:75, 5:75] = 1     # flat sheet, 3 voxels thick
+        zz, yy, xx = np.indices(vol.shape)
+        dist = np.sqrt((zz - 35) ** 2 + (yy - 40) ** 2 + (xx - 40) ** 2)
+        vol[(np.abs(dist - 15) <= 1.5) & (zz > 8)] = 1   # hollow sphere shell above the sheet, touching nothing
+        # connect them via one shared component label
+        out, split_map, spheres = splitComponents(vol, [1], 1.0, min_diameter_nm=10, max_diameter_nm=100, tolerance_nm=2.5, min_arc_coverage=0.3)
+        assert split_map.get(1) and len(split_map[1]) >= 1
+        (piece,) = split_map[1][:1]
+        centre, radius = spheres[piece]
+        assert abs(radius - 15) < 3 and np.linalg.norm(centre - np.array([35, 40, 40])) < 3
+        assert not (out == 1).any()   # remainder removed by default
+
+    def test_no_sphere_leaves_component_untouched(self):
+        from evaluator.commands.label.utils.split import splitComponents
+        vol = np.zeros((20, 60, 60), dtype=np.uint16)
+        vol[5:8, 5:55, 5:55] = 1
+        out, split_map, _ = splitComponents(vol, [1], 1.0, min_diameter_nm=20, max_diameter_nm=100, tolerance_nm=1.0, min_arc_coverage=0.3)
+        assert split_map == {} and (out == vol).all()
