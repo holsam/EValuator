@@ -9,6 +9,7 @@ import numpy as np, pytest
 from evaluator.commands.label.utils.geometric_proxies import estimateCentroidRadius, estimateArcCoverage, estimateShellFraction, estimateFitRmse, fitSphere
 from evaluator.commands.label.utils.filters import sphereOvershoot
 from evaluator.commands.label.utils.merge import findMergeGroups, applyMerges, findNestedDuplicates, _overlapFraction
+from evaluator.commands.label.label import _touchesFace
 from evaluator.utils.config import LabelConfig
 
 # ====================
@@ -160,6 +161,15 @@ class TestOverlapFraction:
         assert _overlapFraction(100.0, 20.0, 30.0) == 0.0
         assert _overlapFraction(5.0, 20.0, 30.0) == 1.0
         assert _overlapFraction(30.0, 20.0, 20.0) == pytest.approx(11 / 128)  # pi (2r-d)^2 (d+4r) / 12 over 4/3 pi r^3 at r=20, d=30
+
+# ====================
+# Define face-touch tests
+# ====================
+class TestTouchesFace:
+    def test_touching_and_interior(self):
+        assert _touchesFace((0, 10, 10, 20, 20, 20), (100, 100, 100))
+        assert _touchesFace((10, 10, 10, 20, 20, 99), (100, 100, 100))
+        assert not _touchesFace((10, 10, 10, 20, 20, 20), (100, 100, 100))
 
 # ====================
 # Define merge heuristic tests
