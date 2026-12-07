@@ -6,6 +6,8 @@ from pathlib import Path
 
 # -- Import internal dependencies ------
 from evaluator.commands.analyse.analyse import analyse
+from evaluator.utils import config as confutil
+from evaluator.utils import results as resultsutil
 
 # -- Define constants ------------------
 N_EVS = 4
@@ -27,18 +29,20 @@ EXPECTED_COLUMNS = [
 @pytest.fixture(scope="module")
 def analyse_csv(labelled_path, tmp_path_factory):
     """
-    Run analyse once on the cached labelled MRC and return the path to
-    the output CSV. The pipeline is run with default diameter filter values.
+    Run analyse once on the cached labelled MRC with csv output and return the
+    path to the collated CSV. The pipeline is run with default diameter filter values.
     """
     out = tmp_path_factory.mktemp("analyse_output")
+    config_path = out / "evaluator" / "config.toml"
+    confutil.create_default_config(config_path)
+    config_path.write_text(config_path.read_text().replace('format = "json"', 'format = "csv"'))
     analyse(labelled_path, out)
     csv_dir = out / "evaluator" / "analyse"
-    csv_files = list(csv_dir.glob("*.csv"))
-    assert len(csv_files) == 1, (
-        "analyse did not produce exactly one CSV. "
+    assert len(list(csv_dir.glob("*_analyse_results.csv"))) == 1, (
+        "analyse did not produce exactly one per-tomogram CSV. "
         "Check that labelled_path contains labelled components within the diameter filter."
     )
-    return csv_files[0]
+    return csv_dir / "analyse_results_all.csv"
 
 # -- Define output file test -----------
 class TestAnalyseOutputFile:
@@ -51,6 +55,30 @@ class TestAnalyseOutputFile:
         assert "evaluator/analyse" in str(analyse_csv)
 
 # -- Define CSV schema test ------------
+# -- Define per-tomogram output test ---
+class TestAnalysePerTomogramOutput:
+    def test_per_tomogram_file_matches_collated_rows(self, analyse_csv):
+        (per,) = analyse_csv.parent.glob("*_analyse_results.csv")
+        assert len(pd.read_csv(per)) == len(pd.read_csv(analyse_csv))
+
+    def test_each_results_file_has_its_own_params_sidecar(self, analyse_csv):
+        (per,) = analyse_csv.parent.glob("*_analyse_results.csv")
+        assert (per.parent / f"{per.stem}.params.toml").exists()
+
+    def test_load_results_reads_the_directory_without_the_collated_file(self, analyse_csv):
+        df = resultsutil.load_results(analyse_csv.parent, "analyse")
+        assert len(df) == len(pd.read_csv(analyse_csv)) and "stem" in df.columns
+
+    def test_no_collation_skips_the_combined_file(self, labelled_path, tmp_path):
+        analyse(labelled_path, tmp_path, collate=False)
+        out = tmp_path / "evaluator" / "analyse"
+        assert list(out.glob("*_analyse_results.*")) and not list(out.glob("analyse_results_all.*"))
+
+    def test_collation_follows_the_configured_default(self, labelled_path, tmp_path):
+        analyse(labelled_path, tmp_path)
+        assert (tmp_path / "evaluator" / "analyse" / "analyse_results_all.csv").exists()
+
+# -- Define analyse schema test ---
 class TestAnalyseCSVSchema:
     def test_all_expected_columns_present(self, analyse_csv):
         df = pd.read_csv(analyse_csv)
@@ -157,7 +185,7 @@ class TestAnalyseInputTypes:
         """
         analyse(seg_path, tmp_path)
         csv_dir = tmp_path / "evaluator" / "analyse"
-        csvs = list(csv_dir.glob("*.csv"))
+        csvs = list(csv_dir.glob("*_analyse_results.csv"))
         assert len(csvs) == 1
         df = pd.read_csv(csvs[0])
         assert len(df) == N_EVS
@@ -183,7 +211,7 @@ class TestAnalyseInputTypes:
         shutil.copy(labelled_path, tmp_in / labelled_path.name)
         analyse(tmp_in, tmp_out)
         csv_dir = tmp_out / "evaluator" / "analyse"
-        csvs = list(csv_dir.glob("*.csv"))
+        csvs = list(csv_dir.glob("*_analyse_results.csv"))
         assert len(csvs) == 1
         df = pd.read_csv(csvs[0])
         assert len(df) == N_EVS

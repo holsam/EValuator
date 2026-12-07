@@ -10,43 +10,33 @@ EValuator: VIEWER ANALYSE/MODEL JOIN UTILITIES
 import pandas as pd
 
 # ====================
-# Import EValuator viewer utilities
-# ====================
-from evaluator.commands.viewer.utils.stems import tomo_stem
-
-# ====================
 # Define join function
 # ====================
-# join_analyse_model: returns one row per label id for the given stem, merging analyse's morphology columns with model's fit/reliability columns
-def join_analyse_model(analyse_df: pd.DataFrame | None, model_df: pd.DataFrame | None, stem: str) -> tuple[pd.DataFrame, set[str], set[str]]:
-    analyse_subset = (
-        analyse_df[analyse_df['tomogram'].map(tomo_stem) == stem]
-        if analyse_df is not None else pd.DataFrame()
-    )
-    model_subset = (
-        model_df[model_df['source_file'].map(tomo_stem) == stem]
-        if model_df is not None else pd.DataFrame()
-    )
-    a_src = set(analyse_subset.columns)
-    m_src = set(model_subset.columns)
-    shared = a_src & m_src  # pick up _analyse / _model suffixes in the merge
-    if not analyse_subset.empty and not model_subset.empty:
-        joined = analyse_subset.merge(
-            model_subset, left_on='label', right_on='label_id',
+# join_analyse_model: returns one row per label id, merging analyse's morphology columns with model's fit/reliability columns; both frames come from load_results and hold one tomogram
+def join_analyse_model(analyse_df: pd.DataFrame | None, model_df: pd.DataFrame | None) -> tuple[pd.DataFrame, set[str], set[str]]:
+    has_analyse = analyse_df is not None and not analyse_df.empty
+    has_model = model_df is not None and not model_df.empty
+    a_src = set(analyse_df.columns) if has_analyse else set()
+    m_src = set(model_df.columns) - {'tomogram'} if has_model else set()
+    shared = (a_src & m_src) - {'label', 'stem'}  # pick up _analyse / _model suffixes in the merge
+    if has_analyse and has_model:
+        # the model frame's tomogram is a join key in all but name: keep analyse's
+        joined = analyse_df.merge(
+            model_df.drop(columns=['tomogram'], errors='ignore'), on=['stem', 'label'],
             how='outer', suffixes=('_analyse', '_model'),
         )
-    elif not analyse_subset.empty:
-        joined = analyse_subset.copy()
+    elif has_analyse:
+        joined = analyse_df.copy()
+    elif has_model:
+        joined = model_df.drop(columns=['tomogram'], errors='ignore')
     else:
-        joined = model_subset.rename(columns={'label_id': 'label'}).copy()
-    m_src.discard('label_id')
-    m_src.add('label')
-    # Seed `include`` column from analyse's QC when present
+        joined = pd.DataFrame({'label': pd.Series(dtype=int)})
+    joined = joined.drop(columns=['stem'], errors='ignore').reset_index(drop=True)
+    # seed `include` from analyse's QC when present
     if 'is_vesicle_like' in joined.columns:
         joined['include'] = joined['is_vesicle_like'].fillna(False).astype(bool)
     else:
         joined['include'] = True
-    joined = joined.reset_index(drop=True)
     analyse_names: set[str] = set()
     model_names: set[str] = set()
     for c in joined.columns:

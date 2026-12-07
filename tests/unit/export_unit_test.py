@@ -102,3 +102,13 @@ class TestRegenerate:
         assert exportutil.FigureSidecar.model_validate_json((tmp_path / 'fig.png.json').read_text()).labelled is None
         (tmp_path / 'fig.png').unlink()
         assert exportutil.regenerate(tmp_path / 'fig.png.json').exists()
+
+# Define sidecar model field tests
+class TestSidecarModel:
+    def test_sidecar_without_model_loads_with_none(self):
+        sidecar = exportutil.FigureSidecar(tomogram=Path('t.mrc'), labelled=None, csv=Path('c.csv'), table_name='l.mrc', slice=0, layers={}, params=PARAMS, figure='f.png', evaluator_version='x')
+        assert sidecar.model is None
+
+    def test_old_sidecar_json_without_model_still_validates(self):
+        old = '{"tomogram": "t.mrc", "labelled": null, "csv": "c.csv", "table_name": "l.mrc", "slice": 0, "layers": {}, "params": %s, "figure": "f.png", "evaluator_version": "x"}' % PARAMS.model_dump_json()
+        assert exportutil.FigureSidecar.model_validate_json(old).model is None

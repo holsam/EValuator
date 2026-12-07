@@ -25,6 +25,8 @@ class FigureSidecar(BaseModel):
     # None when the figure was drawn without a labelled volume (diameters from CSV centroids only)
     labelled: Path | None
     csv: Path
+    # model results joined onto the analyse table, None when drawn from analyse alone
+    model: Path | None = None
     # 'tomogram' value in the analyse csv that selects this figure's rows
     table_name: str
     slice: int
@@ -36,7 +38,7 @@ class FigureSidecar(BaseModel):
     evaluator_version: str
 
 # export_figure: draw one slice offscreen at export resolution, write it with its sidecar, return the figure path
-def export_figure(scene: renderutil.Scene, z: int, layers: renderutil.Layers, params: VisualiseConfig, out_path: Path, *, tomogram: Path, labelled: Path | None, csv: Path, table_name: str) -> Path:
+def export_figure(scene: renderutil.Scene, z: int, layers: renderutil.Layers, params: VisualiseConfig, out_path: Path, *, tomogram: Path, labelled: Path | None, csv: Path, table_name: str, model: Path | None = None) -> Path:
     if out_path.suffix.lstrip('.') not in FORMATS:
         raise ValueError(f'unsupported figure format {out_path.suffix!r}, use one of {FORMATS!r}')
     nx = scene.tomo.shape[2]
@@ -49,7 +51,7 @@ def export_figure(scene: renderutil.Scene, z: int, layers: renderutil.Layers, pa
         evaluator_version = version('evaluator')
     except PackageNotFoundError:
         evaluator_version = 'unknown'
-    sidecar = FigureSidecar(tomogram=tomogram.resolve(), labelled=None if labelled is None else labelled.resolve(), csv=csv.resolve(), table_name=table_name, slice=z, layers=vars(layers).copy(), params=params, figure=out_path.name, evaluator_version=evaluator_version)
+    sidecar = FigureSidecar(tomogram=tomogram.resolve(), labelled=None if labelled is None else labelled.resolve(), csv=csv.resolve(), model=None if model is None else model.resolve(), table_name=table_name, slice=z, layers=vars(layers).copy(), params=params, figure=out_path.name, evaluator_version=evaluator_version)
     # named after the full figure name so png and svg of one slice do not share a sidecar
     out_path.with_name(out_path.name + SIDECAR_SUFFIX).write_text(sidecar.model_dump_json(indent=2), encoding='utf-8')
     return out_path
@@ -63,7 +65,7 @@ def regenerate(sidecar_path: Path, *, out_dir: Path | None = None) -> Path:
         labelled, voxel_size_nm = None, tomo_voxel_size_nm
     else:
         labelled, voxel_size_nm = mrcutil.readMRCFile(sidecar.labelled)
-    table = renderutil.read_table(sidecar.csv, sidecar.table_name)
+    table = renderutil.read_table(sidecar.csv, sidecar.table_name, sidecar.model)
     scene = renderutil.make_scene(tomo, labelled, table, voxel_size_nm, sidecar.params)
     out_path = (out_dir or sidecar_path.parent) / sidecar.figure
-    return export_figure(scene, sidecar.slice, renderutil.Layers(**sidecar.layers), sidecar.params, out_path, tomogram=sidecar.tomogram, labelled=sidecar.labelled, csv=sidecar.csv, table_name=sidecar.table_name)
+    return export_figure(scene, sidecar.slice, renderutil.Layers(**sidecar.layers), sidecar.params, out_path, tomogram=sidecar.tomogram, labelled=sidecar.labelled, csv=sidecar.csv, table_name=sidecar.table_name, model=sidecar.model)

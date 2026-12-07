@@ -464,6 +464,10 @@ class TestLabelCompressCLI:
         data, vox = readMRCFile(labelled_path)
         gz = tmp_path / "gz_labelled.mrc.gz"
         writeMRCFile(data, vox, gz, compress=True)
+        from evaluator.utils import config as confutil
+        config_path = tmp_path / "out" / "evaluator" / "config.toml"
+        confutil.create_default_config(config_path)
+        config_path.write_text(config_path.read_text().replace('format = "csv"', 'format = "json"'))
         result = runner.invoke(evaluator, ["model", str(gz), "-o", str(tmp_path / "out")])
         assert result.exit_code == 0
         model_dir = tmp_path / "out" / "evaluator" / "model"

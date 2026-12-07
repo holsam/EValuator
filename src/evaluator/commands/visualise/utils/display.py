@@ -10,12 +10,10 @@ Used by the slice renderer in render.py.
 # ====================
 # Import external dependencies
 # ====================
-import matplotlib, numpy, pandas
+import matplotlib, numpy
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatch
-from pathlib import Path
 from skimage import measure
-from typing import Optional
 matplotlib.use("Agg")
 
 # ====================
@@ -38,29 +36,6 @@ def normaliseArray(data: numpy.ndarray) -> numpy.ndarray:
     if hi == lo:
         return numpy.zeros_like(data)
     return numpy.clip((data - lo) / (hi - lo), 0.0, 1.0)
-
-# =========================
-# DEFINE FUNCTION: getValidLabelsFromCSV
-# =========================
-def getValidLabelsFromCSV(csv_path: Path, seg_filename: str) -> Optional[set]:
-    '''
-    Reads the EValuator analyse output CSV and returns the set of integer
-    component labels that passed the pipeline for the given segmentation filename.
-    Returns None if the CSV cannot be read or contains no matching rows.
-    '''
-    try:
-        results = pandas.read_csv(csv_path)
-    except Exception as e:
-        lg.warning("Could not read CSV <cyan>{}</cyan>:\n{}", csv_path, e)
-        return None
-    if "tomogram" not in results.columns or "label" not in results.columns:
-        lg.warning("CSV <cyan>{}</cyan> is not in compatible format.", csv_path)
-        return None
-    matches = results[results["tomogram"] == seg_filename]
-    if matches.empty:
-        lg.warning("No entries for {} found in CSV {}.", seg_filename, csv_path)
-        return None
-    return set(matches["label"].astype(int).tolist())
 
 # =========================
 # DEFINE FUNCTION: assignLabelColours

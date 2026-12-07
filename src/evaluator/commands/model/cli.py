@@ -54,8 +54,12 @@ def model(
         Optional[int],
         typer.Option('-j', '--jobs', help='Maximum parallel worker processes (default: CPU count)', min=1, rich_help_panel='Batch Options')
     ] = None,
+    no_collation: Annotated[
+        bool,
+        typer.Option('--no-collation', help='Skip writing the combined model_results_all file after the run', rich_help_panel='Batch Options')
+    ] = False,
 ):
     '''
     Use a least squares fit model to reconstruct EVs from labelled MRC files
     '''
-    modelFuncs.model_batch(input_file, output, max_workers=jobs)
+    modelFuncs.model_batch(input_file, output, max_workers=jobs, collate=False if no_collation else None)

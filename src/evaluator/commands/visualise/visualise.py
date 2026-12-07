@@ -86,7 +86,7 @@ def _isoview_worker(mrc_path: Path, out_dir: Path, params) -> None:
 # =========================
 # DEFINE FUNCTION: _load_scene
 # =========================
-def _load_scene(tomogram, labelled, csv, params, table_name: str) -> renderutil.Scene:
+def _load_scene(tomogram, labelled, csv, params, table_name: str, model=None) -> renderutil.Scene:
     '''
     Validate and read the tomogram, labelled MRC and analyse CSV into one scene
     '''
@@ -97,7 +97,7 @@ def _load_scene(tomogram, labelled, csv, params, table_name: str) -> renderutil.
     tomo_data, tomo_voxel_size_nm = mrcutil.readMRCFile(tomogram)
     # without a labelled file the diameters need centroids in the csv
     seg_data, voxel_size_nm = (None, tomo_voxel_size_nm) if labelled is None else mrcutil.readMRCFile(labelled)
-    table = renderutil.read_table(csv, table_name)
+    table = renderutil.read_table(csv, table_name, model)
     return renderutil.make_scene(tomo_data, seg_data, table, voxel_size_nm, params)
 
 # _open_scene: scene for one source from the gui, table_name is its 'tomogram' value in the analyse csv
@@ -117,6 +117,7 @@ def overlay(
         export_mp4,
         diameters=False,
         diameter_text=False,
+        model=None,
         **overrides,
 ):
     '''
@@ -135,7 +136,7 @@ def overlay(
     lg.debug(f"visualise isoview | Setting run parameters...")
     updates = {k: v for k, v in overrides.items() if v is not None}
     params = config.visualise.model_copy(update=updates)
-    scene = _load_scene(tomogram, labelled, csv, params, labelled.name)
+    scene = _load_scene(tomogram, labelled, csv, params, labelled.name, model)
     layers = renderutil.Layers(segmentation=True, diameters=diameters, diameter_text=diameter_text)
     lg.info(f"overlay | {int(scene.seg.max())} total components in labelled volume. {len(scene.colours)} EV components will be overlaid using style: '{params.overlay_style}'.")
     # Create output directory and file path
@@ -179,6 +180,7 @@ def figure(
         diameters,
         diameter_text,
         scale_bar,
+        model=None,
         **overrides,
 ):
     '''
@@ -188,12 +190,12 @@ def figure(
     config, evaluator_dir = confutil.load_config(output)
     updates = {k: v for k, v in overrides.items() if v is not None}
     params = config.visualise.model_copy(update=updates)
-    scene = _load_scene(tomogram, labelled, csv, params, labelled.name)
+    scene = _load_scene(tomogram, labelled, csv, params, labelled.name, model)
     layers = renderutil.Layers(segmentation=segmentation, diameters=diameters, diameter_text=diameter_text, scale_bar=scale_bar)
     out_dir = pathutil.generate_command_output_dir(evaluator_dir, "visualise")
     confutil.write_params(params, out_dir)
     out_file = pathutil.checkUniqueFileName(out_dir=out_dir, command="visualise", orig_name=mrcutil.mrc_stem(tomogram), vis_out=f"figure-z{slice}", fmt=out_format)
-    exportutil.export_figure(scene, slice, layers, params, out_file, tomogram=tomogram, labelled=labelled, csv=csv, table_name=labelled.name)
+    exportutil.export_figure(scene, slice, layers, params, out_file, tomogram=tomogram, labelled=labelled, csv=csv, table_name=labelled.name, model=model)
     print(f"Figure saved to: {out_file}")
     print(f"Sidecar saved to: {out_file.with_name(out_file.name + exportutil.SIDECAR_SUFFIX)}\n")
 

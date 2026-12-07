@@ -9,13 +9,11 @@ rather than automated assertions.
 import pytest
 import numpy as np
 import pandas as pd
-from pathlib import Path
 
 # -- Import internal dependencies ------
 from evaluator.commands.visualise.utils.display import (
     assignLabelColours,
     getLabelCentroid2D,
-    getValidLabelsFromCSV,
     normaliseArray,
 )
 
@@ -45,45 +43,6 @@ class TestNormaliseArray:
         normed = normaliseArray(arr)
         # Most of the array should still have non-zero contrast
         assert normed[5, 5] > 0.0
-
-# -- Define retrieving labels from CSV file test
-class TestGetValidLabelsFromCSV:
-    def _write_csv(self, tmp_path, records):
-        p = tmp_path / "results.csv"
-        pd.DataFrame(records).to_csv(p, index=False)
-        return p
-    def test_returns_correct_label_set(self, tmp_path):
-        csv = self._write_csv(tmp_path, [
-            {"tomogram": "tomo.mrc", "label": 1},
-            {"tomogram": "tomo.mrc", "label": 3},
-        ])
-        labels = getValidLabelsFromCSV(csv, "tomo.mrc")
-        assert labels == {1, 3}
-    def test_filters_by_filename(self, tmp_path):
-        csv = self._write_csv(tmp_path, [
-            {"tomogram": "tomo_A.mrc", "label": 1},
-            {"tomogram": "tomo_B.mrc", "label": 2},
-        ])
-        labels = getValidLabelsFromCSV(csv, "tomo_A.mrc")
-        assert labels == {1}
-        assert 2 not in labels
-    def test_returns_none_when_no_match(self, tmp_path):
-        csv = self._write_csv(tmp_path, [{"tomogram": "other.mrc", "label": 1}])
-        assert getValidLabelsFromCSV(csv, "tomo.mrc") is None
-    def test_returns_none_for_missing_columns(self, tmp_path):
-        csv = self._write_csv(tmp_path, [{"wrong_col": 1}])
-        assert getValidLabelsFromCSV(csv, "tomo.mrc") is None
-    def test_returns_none_for_nonexistent_file(self):
-        assert getValidLabelsFromCSV(Path("/no/such/file.csv"), "tomo.mrc") is None
-    def test_labels_are_integers(self, tmp_path):
-        csv = self._write_csv(tmp_path, [{"tomogram": "t.mrc", "label": 7}])
-        labels = getValidLabelsFromCSV(csv, "t.mrc")
-        assert all(isinstance(l, int) for l in labels)
-    def test_multiple_rows_same_file(self, tmp_path):
-        records = [{"tomogram": "t.mrc", "label": i} for i in range(1, 6)]
-        csv = self._write_csv(tmp_path, records)
-        labels = getValidLabelsFromCSV(csv, "t.mrc")
-        assert labels == {1, 2, 3, 4, 5}
 
 # -- Define label colour assignment test
 class TestAssignLabelColours:

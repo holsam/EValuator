@@ -29,7 +29,8 @@ class LogConfig(_Section):
 
 class OutputConfig(_Section):
     '''Global configuration parameters for output files'''
-    format: Literal['csv', 'json'] = 'json'
+    format: Literal['csv', 'json'] = 'csv'
+    collate: bool = Field(True, description='After analyse and model runs, also write the per-tomogram results as one combined <command>_results_all file')
 
 
 class LabelConfig(_Section):
@@ -85,7 +86,7 @@ class VisualiseConfig(_Section):
     contour_linewidth: float = Field(..., description='Line width for contour overlays (px)')
     label_fontsize: int = Field(..., description='Font size for component text annotations')
     figure_dpi: int = Field(..., description='Output image resolution (dpi)')
-    diameter_column: str = Field('equiv_diameter_nm', description='Analyse CSV column drawn as the diameter overlay')
+    diameter_column: str = Field('equiv_diameter_nm', description='Table column drawn as the diameter (an analyse column, or model_diameter_nm with --model)')
     export_scale: float = Field(3.0, gt=0, description='Export resolution as a multiple of the on-screen figure')
     max_workers: int | None = Field(None, description='Maximum parallel worker processes for batch input (default: CPU count)')
 

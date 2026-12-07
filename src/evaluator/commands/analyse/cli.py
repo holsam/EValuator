@@ -79,6 +79,10 @@ def analyse(
         Optional[int],
         typer.Option('-j', '--jobs', help='Maximum parallel worker processes (default: CPU count)', min=1, rich_help_panel='Batch Options')
     ] = None,
+    no_collation: Annotated[
+        bool,
+        typer.Option('--no-collation', help='Skip writing the combined analyse_results_all file after the run', rich_help_panel='Batch Options')
+    ] = False,
 ):
     '''
     Run post-processing pipeline on labelled EV segmentation files.
@@ -94,4 +98,5 @@ def analyse(
         qc_min_arc_coverage=qc_min_arc_coverage,
         qc_max_fit_points=qc_max_fit_points,
         max_workers=jobs,
+        collate=False if no_collation else None,
     )

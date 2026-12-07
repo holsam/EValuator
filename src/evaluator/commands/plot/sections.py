@@ -14,6 +14,7 @@ from pathlib import Path
 # ====================
 # Import internal EValuator utilities
 # ====================
+from evaluator.utils import results as resultsutil
 from evaluator.utils.figures import plots
 from evaluator.utils.settings import lg
 from evaluator.commands.plot.utils import data as datautil
@@ -49,9 +50,9 @@ def load(run: PlotRun, *, include_flagged: bool, agreement=None) -> SectionData:
     model = datautil.load_model(run.model_path) if run.model_path else None
     if analyse is None or model is None:
         return SectionData(analyse, model, None, agreement=pairs, analyse_all=analyse_all)
-    joined, n_analyse_only, n_model_only = datautil.join_analyse_model(analyse, model)  # before the attach below, so the joined frame keeps one model_diameter_nm
-    analyse = datautil.attach_fitted_diameter(analyse, model)
-    analyse_all = datautil.attach_fitted_diameter(analyse_all, model)
+    joined, n_analyse_only, n_model_only = resultsutil.join_results(analyse, model)  # before the attach below, so the joined frame keeps one model_diameter_nm
+    analyse = resultsutil.attach_fitted_diameter(analyse, model)
+    analyse_all = resultsutil.attach_fitted_diameter(analyse_all, model)
     return SectionData(analyse, model, joined, n_analyse_only, n_model_only, pairs, analyse_all)
 
 # ====================
@@ -188,7 +189,7 @@ def compare(out: Path, runs: list[PlotRun], params, *, include_flagged: bool) ->
             continue
         df = datautil.load_analyse(r.analyse_path, include_flagged=include_flagged)
         if r.model_path:
-            df = datautil.attach_fitted_diameter(df, datautil.load_model(r.model_path))
+            df = resultsutil.attach_fitted_diameter(df, datautil.load_model(r.model_path))
         frames.append(df.assign(sample_id=r.sample_id, group=r.group, replicate=r.replicate))
     combined = pd.concat(frames, ignore_index=True)
     feats = [_size(combined, f) for f in COMPARE_FEATURES if f in combined.columns]

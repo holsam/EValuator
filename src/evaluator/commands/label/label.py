@@ -138,15 +138,7 @@ def label_components(
     confutil.write_params(params, out_dir)
     stem = mrcutil.mrc_stem(segmentation)
     suffix = mrcutil.MRC_GZ_SUFFIX if params.compress else '.mrc'
-    out_file = Path(out_dir, f"{stem}_labelled{suffix}")
-    # Resolve name conflicts
-    if out_file.exists():
-        counter = 1
-        while True:
-            out_file = Path(out_dir, f"{stem}_labelled-{counter}{suffix}")
-            if not out_file.exists():
-                break
-            counter += 1
+    out_file = pathutil.unique_path(out_dir, f"{stem}_labelled", suffix)
 
     # Write labelled MRC
     lg.debug(f"label | Writing labelled MRC to {out_file.name}...")

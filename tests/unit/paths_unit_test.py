@@ -3,7 +3,7 @@ import pytest
 from pathlib import Path
 
 # -- Define internal dependencies ------
-from evaluator.utils.paths import checkUniqueFileName, generate_command_output_dir
+from evaluator.utils.paths import checkUniqueFileName, generate_command_output_dir, unique_path
 
 # -- Define output file structure generation test
 class TestGenerateCommandOutputDir:
@@ -36,20 +36,6 @@ class TestGenerateCommandOutputDir:
 
 # -- Define unique output file name check test
 class TestCheckUniqueFileName:
-    # --- analyse command ---
-    def test_analyse_base_name(self, tmp_path):
-        p = checkUniqueFileName(tmp_path, "analyse")
-        assert p.name == "evaluator-analyse_results.csv"
-        assert p.parent == tmp_path
-    def test_analyse_increments_on_conflict(self, tmp_path):
-        (tmp_path / "evaluator-analyse_results.csv").touch()
-        p = checkUniqueFileName(tmp_path, "analyse")
-        assert p.name == "evaluator-analyse_results-1.csv"
-    def test_analyse_increments_through_multiple_conflicts(self, tmp_path):
-        (tmp_path / "evaluator-analyse_results.csv").touch()
-        (tmp_path / "evaluator-analyse_results-1.csv").touch()
-        p = checkUniqueFileName(tmp_path, "analyse")
-        assert p.name == "evaluator-analyse_results-2.csv"
     # --- label command ---
     def test_label_constructs_correct_name(self, tmp_path):
         p = checkUniqueFileName(
@@ -77,3 +63,12 @@ class TestCheckUniqueFileName:
             orig_name="tomo_seg", vis_out="isometric-view", fmt="png"
         )
         assert p.name == "tomo_seg_isometric-view.png"
+# -- Define shared unique path test
+class TestUniquePath:
+    def test_free_name_is_returned_as_is(self, tmp_path):
+        assert unique_path(tmp_path, 'a_labelled', '.mrc.gz') == tmp_path / 'a_labelled.mrc.gz'
+
+    def test_counter_is_inserted_before_a_compound_suffix(self, tmp_path):
+        (tmp_path / 'a_labelled.mrc.gz').touch()
+        (tmp_path / 'a_labelled-1.mrc.gz').touch()
+        assert unique_path(tmp_path, 'a_labelled', '.mrc.gz') == tmp_path / 'a_labelled-2.mrc.gz'

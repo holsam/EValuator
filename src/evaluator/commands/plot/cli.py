@@ -29,11 +29,11 @@ VALID_SECTIONS = ["distributions", "qc", "scatter", "correlations", "concordance
 def plot(
     analyse_input: Annotated[
         Optional[Path],
-        typer.Option('--analyse', help='Path to an analyse results CSV, or a sample sheet referencing multiple', exists=True, file_okay=True, dir_okay=False, readable=True)
+        typer.Option('--analyse', help='Path to analyse results (a results file or the analyse output directory), or a sample sheet referencing multiple', exists=True, file_okay=True, dir_okay=True, readable=True)
     ] = None,
     model_input: Annotated[
         Optional[Path],
-        typer.Option('--model', help='Path to a model results file (JSON or CSV), or a sample sheet referencing multiple', exists=True, file_okay=True, dir_okay=False, readable=True)
+        typer.Option('--model', help='Path to model results (a results file or the model output directory), or a sample sheet referencing multiple', exists=True, file_okay=True, dir_okay=True, readable=True)
     ] = None,
     output: Annotated[
         Path,

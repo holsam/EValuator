@@ -20,6 +20,7 @@ from evaluator.utils.config import (
     create_default_config,
     AnalyseConfig,
     ModelConfig,
+    OutputConfig,
     PlotConfig,
     load_config,
     read_config,
@@ -487,3 +488,13 @@ class TestQCAndReliabilityConfig:
         config = Config.model_validate(data)
         assert config.analyse.qc_max_fit_points == 4000
         assert config.model.min_latitude_span_deg == 60
+
+
+# -- Define output collation config tests ----
+class TestOutputCollate:
+    def test_defaults_to_true(self):
+        assert OutputConfig().collate is True
+
+    def test_shipped_default_config_has_the_key(self, tmp_path):
+        create_default_config(tmp_path / 'config.toml')
+        assert read_config(tmp_path / 'config.toml').output.collate is True

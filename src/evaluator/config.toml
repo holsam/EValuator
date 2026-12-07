@@ -5,7 +5,8 @@ debug = false
 
 # Output format configuration default
 [output] 
-format = "json"
+format = "csv"
+collate = true
 
 # Label command default configuration parameters
 [label]
