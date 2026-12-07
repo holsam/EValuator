@@ -11,7 +11,7 @@ The pipeline was developed for analysis of isolated EV preparations imaged by cr
 ## Pipeline description
 For each input file, the pipeline:
 1. Reads the MRC volume and voxel size from the file header (if present, see [Note on voxel size](#note-on-voxel-size) below). Detects automatically whether the input is a pre-labelled MRC (from `evaluator label`) or a binary segmentation, and labels components on the fly if needed.
-2. Measures each component (see [Output CSV columns](#output-csv-columns) below). For each component, this includes applying a per-component morphological dilation before the enclosure check, to account for small gaps in MemBrain-seg segmentations.
+2. Measures each component (see [Output columns](#output-columns) below). For each component, this includes applying a per-component morphological dilation before the enclosure check, to account for small gaps in MemBrain-seg segmentations.
 3. Saves results to a CSV file.
 
 #### Note on voxel size
@@ -33,6 +33,7 @@ Options:
 
 Batch Options:
   -j, --jobs INTEGER      [x>=1]  Maximum parallel worker processes (default: CPU count).
+  --no-collation          Skip writing the combined analyse_results_all file after the run.
 
 Vesicle QC:
   --qc-max-sphere-rmse-rel FLOAT  [x>=0]  Max best-fit-sphere relative RMSE for a vesicle-like component.
@@ -64,7 +65,7 @@ A component is classified as enclosed (`is_enclosed = True`) if `fill_ratio > fi
 This option controls the assumed membrane thickness value used during derivation of a vesicle's outer diameter from the meaured membrane volume. The default value (`"auto"`) causes EValuator to estimate the thickness for each segmentation file as twice the median distance-transform value along the ridge of the membrane mask. Using any other value will override this estimation for every file.
 
 #### `--qc-max-sphere-rmse-rel`, `--qc-max-aspect-ratio`, `--qc-min-solidity`, `--qc-min-arc-coverage`
-These four thresholds underpin the vesicle-vs-debris QC flag included in results (`is_vesicle_like` / `qc_flags`, see [Output CSV columns](#output-csv-columns)). 
+These four thresholds underpin the vesicle-vs-debris QC flag included in results (`is_vesicle_like` / `qc_flags`, see [Output columns](#output-columns)). 
 
 This is explicitly designed as a non-destructive check: no components are dropped and each component row remains in the output CSV. Instead it reports whether a component resembles a vesicle, or may be 'debris' (e.g. irregular clumps, elongated sheets, crescent fragments). Each value can be configured using the CLI or `config.toml` file, however default values are relatively permissive so components can be manually checked rather than excluding all but spherical membrane components.
 
@@ -81,9 +82,12 @@ Each metric is computed on a random subsample of each component's voxels, set by
 
 ## Output
 
-Results are written to `evaluator-analyse_results.csv` in the output directory (default: current working directory) under `evaluator/analyse/`. If the pipeline is run several times in the same output directory, subsequent result files are named `evaluator-analyse_results-1.csv`, `evaluator-analyse_results-2.csv`, and so on.
+Results are written under `evaluator/analyse/` in the output directory (default: current working directory), one file per labelled input: `<name>_analyse_results.csv` (or `.json`, following `format` under `[output]` in your configuration file). Run parameters are either saved alongside the output file as `<name>_analyse_results.params.toml` (for CSV output) or inline under `parameters` (for JSON output).
 
-### Output CSV columns
+Unless `--no-collation` is passed (or `collate = false` under `[output]`), a combined `analyse_results_all.csv` (or `.json`) holding every row is written when the run finishes. It is rebuilt from all per-tomogram files in the directory, so it also includes tomograms from earlier runs. It is an export for spreadsheets and external scripts; `evaluator plot`, `visualise` and `viewer` read the per-tomogram files directly (or any single results file you point them at).
+
+Rerunning `analyse` overwrites a tomogram's results file.
+### Output columns
 
 The output CSV file contains one row per membrane component (assumed to represent an EV). The following table lists the measurements reported; please see the accompanying footnotes for further information.
 
@@ -128,7 +132,7 @@ Pipeline run summary
 - Number of enclosed EVs: 71 (81.6%)
 - Outer diameters: 112.4 ± 48.3 nm (mean ± SD)
 - Vesicle-like components: 63 / 87 (72.4%)
-Results saved to: .../evaluator/analyse/evaluator-analyse_results.csv
+Results saved to: .../evaluator/analyse
 ```
 
 <br>

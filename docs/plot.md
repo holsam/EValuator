@@ -26,6 +26,8 @@ Options:
   -h, --help             Show this message and exit.
 ```
 
+`--analyse` and `--model` each accept a results file, the output directory of the command (all per-tomogram files in it are read), or a sample sheet whose `path` column holds either. Analyse and model rows are matched on the tomogram stem and the component label, so the two directories may be passed as they were written.
+
 At least one of `--analyse`/`--model` must be provided. Global verbosity options (`-v` / `-vv`) are set on the `evaluator` command itself, and should be included before the `plot` subcommand:
 
 ```sh

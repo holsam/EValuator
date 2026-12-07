@@ -102,7 +102,7 @@ EValuator is structured around a three-step workflow. Each step produces output 
            ▼
     evaluator label                                 →  labelled MRC  (<stem>_labelled.mrc.gz)
            │
-           ├──▶ evaluator analyse                   →  morphology CSV (evaluator-analyse_results.csv)
+           ├──▶ evaluator analyse                   →  morphology results (per tomogram, plus analyse_results_all)
            │            │   │
            │            │   └──▶ evaluator plot     →  plots + summary tables (evaluator/plot/)
            │            ▼        ▲
@@ -120,7 +120,7 @@ EValuator is structured around a three-step workflow. Each step produces output 
 
 **Step 3: `visualise overlay`**: reads the labelled MRC and the `analyse` CSV and renders a colour-coded overlay of the identified EVs onto slices of the original greyscale tomogram, for visual inspection of pipeline results.
 
-In addition, the `visualise movie` and `visualise isoview` subcommands can be used independently at any stage to quickly inspect MRC data, and `viewer` launches an interactive viewer which links `label`, `model` and `analyse` outputs for a directory of results.
+`visualise overlay --diameters`, `visualise figure` and `visualise gui` draw each measured diameter over the tomogram so it can be checked by eye, and export thesis-ready figures. In addition, the `visualise movie` and `visualise isoview` subcommands can be used independently at any stage to quickly inspect MRC data, and `viewer` launches an interactive viewer which links `label`, `model` and `analyse` outputs for a directory of results.
 
 **(optional) Step 4: `plot`**: generates plots and summary tables from `analyse` and/or `model` output.
 
@@ -148,10 +148,10 @@ evaluator analyse evaluator/label/tomo_seg_labelled.mrc.gz
 
 # Step 3: overlay identified EVs onto the original tomogram
 evaluator visualise overlay tomo.mrc evaluator/label/tomo_seg_labelled.mrc.gz \
-    -c evaluator/analyse/evaluator-analyse_results.csv
+    -c evaluator/analyse
 
 # Optionally: generate summary plots from analyse (and/or model) output
-evaluator plot --analyse evaluator/analyse/evaluator-analyse_results.csv --all
+evaluator plot --analyse evaluator/analyse --model evaluator/model --all
 
 # Optionally: inspect raw MRC data
 evaluator visualise movie tomo.mrc

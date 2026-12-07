@@ -47,7 +47,7 @@ Path to the `streamlit` executable. It should not be necessary to use this optio
 | `segmentations` | `segmentations/`, `segmented/`, `segment/`, `seg/` | Binary segmentation mask MRC |
 | `labelled` | `labelled/`, `evaluator/label/`, `label/` | Labelled component MRC (output of `label`) |
 | `model` | `model/`, `evaluator/model/` | Fitted MRC and results JSON (output of `model`) |
-| `analyse` | `analyse/`, `evaluator/analyse/`, `analysis/` | `evaluator-analyse_results.csv` (output of `analyse`) |
+| `analyse` | `analyse/`, `evaluator/analyse/`, `analysis/` | `<stem>_analyse_results.{json,csv}` (per-tomogram output of `analyse`), or a combined file |
 
 Any directory that is not found can be set manually on the Gallery page.
 
