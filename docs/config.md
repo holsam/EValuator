@@ -100,10 +100,29 @@ collate = true     # also write <command>_results_all after analyse and model ru
 
 # Label command default configuration parameters
 [label]
-min_arc_coverage = 0.30
+min_arc_coverage = 0.15
+fit_tolerance_nm = 4.0
+min_shell_fraction = 0.40
+max_fit_rmse_nm = 3.5
+max_fit_rmse_rel = 0.12
+min_sphere_extent_ratio = 0.70
+max_sphere_extent_ratio = 1.35
+max_edge_overshoot = 0.05
+duplicate_centre_frac = 0.5
+edge_fragment_max_diameter_nm = 60.0
+max_sphere_overlap = 0.35
+z_scale = 1.0
+reliability_max_rmse_nm = 3.0
+reliability_max_rmse_rel = 0.08
+reliability_min_support = 0.20
+reliability_max_support = 1.5
+reliability_min_arc_coverage = 0.25
+split_fused_components = true
+split_min_voxels = 100000
+split_keep_remainder = false
 merge_centre_tol_factor = 0.573
 merge_radius_tol_pct = 0.30
-merge_concentric_radius_pct = 0.10
+merge_concentric_radius_pct = 0.20
 merge_concentric_centre_frac = 0.25
 maximum_diameter_nm = 500.0
 minimum_diameter_nm = 20.0
