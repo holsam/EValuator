@@ -25,6 +25,7 @@ from evaluator.utils import paths as pathutil
 # ====================
 from evaluator.commands.label.utils.filters import filterComponentsBySize, sphereOvershoot
 from evaluator.commands.label.utils.geometric_proxies import fitSphere, estimateArcCoverage, estimateShellFraction, estimateFitRmse, ARC_COVERAGE_N_BINS
+from evaluator.commands.label.utils.reliability import scoreComponents, writeReliabilityTable
 from evaluator.commands.label.utils.split import splitComponents
 from evaluator.commands.label.utils.merge import findMergeGroups, applyMerges, findNestedDuplicates
 
@@ -196,6 +197,10 @@ def label_components(
     n_components = len(surviving_labels)
     lg.info(f"label | {n_components} components retained after merge/filter.")
 
+    # Step 6: score every retained component's reliability (flags only, nothing more is excluded)
+    reliability = scoreComponents(labelled, {new_id: fitted[old_id] for new_id, old_id in enumerate(surviving_labels, start=1)}, voxel_size_nm, params)
+    tier_counts = {tier: sum(1 for row in reliability if row['tier'] == tier) for tier in ('ok', 'borderline', 'weak')}
+
     # Build output path
     lg.debug(f"label | Creating output directory structure...")
     out_dir = pathutil.generate_command_output_dir(evaluator_dir, "label")
@@ -221,9 +226,11 @@ def label_components(
         f"excluded by size/extent filter: {n_excluded_size}\n"
         f"excluded as duplicates: {n_excluded_duplicate}\n"
         f"components retained: {n_components}\n"
+        f"reliability tiers: {tier_counts['ok']} ok, {tier_counts['borderline']} borderline, {tier_counts['weak']} weak\n"
     )
     tally_file = out_file.with_name(f"{mrcutil.mrc_stem(out_file)}_exclusions.txt")
     tally_file.write_text(tally)
+    writeReliabilityTable(reliability, out_file.with_name(f"{mrcutil.mrc_stem(out_file)}_reliability.csv"))
     lg.warning(
         f"label | {segmentation.name}: {n_initial} identified -> {n_components} retained; "
         f"{n_excluded_edge} excluded as cut by a volume face; "
@@ -231,6 +238,7 @@ def label_components(
         f"{n_excluded_arc_coverage} excluded by arc-coverage filter ({n_excluded_arc_coverage_size_floor} too small to reach threshold), "
         f"{n_excluded_size} excluded by size filter; "
         f"{n_excluded_duplicate} excluded as duplicates; "
+        f"reliability {tier_counts['ok']} ok / {tier_counts['borderline']} borderline / {tier_counts['weak']} weak; "
         f"tally written to {tally_file.name}."
     )
 

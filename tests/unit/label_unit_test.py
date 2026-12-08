@@ -10,6 +10,7 @@ from evaluator.commands.label.utils.geometric_proxies import estimateCentroidRad
 from evaluator.commands.label.utils.filters import sphereOvershoot
 from evaluator.commands.label.utils.merge import findMergeGroups, applyMerges, findNestedDuplicates, _overlapFraction
 from evaluator.commands.label.label import _touchesFace
+from evaluator.commands.label.utils.reliability import RELIABILITY_COLUMNS, classifyReliability, scoreComponents, writeReliabilityTable
 from evaluator.utils.config import LabelConfig
 
 # ====================
@@ -170,6 +171,60 @@ class TestTouchesFace:
         assert _touchesFace((0, 10, 10, 20, 20, 20), (100, 100, 100))
         assert _touchesFace((10, 10, 10, 20, 20, 99), (100, 100, 100))
         assert not _touchesFace((10, 10, 10, 20, 20, 20), (100, 100, 100))
+
+# ====================
+# Define reliability tests
+# ====================
+class TestClassifyReliability:
+    def _row(self, **overrides):
+        return {'rmse_nm': 2.0, 'diameter_nm': 100.0, 'support': 0.8, 'arc_coverage': 0.7, **overrides}
+
+    def test_tier_counts_failed_criteria(self):
+        params = LabelConfig()
+        assert classifyReliability(self._row(), params) == ('ok', '')
+        assert classifyReliability(self._row(rmse_nm=5.0), params) == ('borderline', 'rmse')
+        assert classifyReliability(self._row(support=0.05, arc_coverage=0.1), params) == ('weak', 'support;coverage')
+
+    def test_rmse_allowance_scales_with_radius_and_support_has_an_upper_bound(self):
+        params = LabelConfig()
+        # same 3.5 nm rmse: fine on a 100 nm vesicle (allows 4 nm), too high on a 24 nm one (allows 3 nm)
+        assert classifyReliability(self._row(rmse_nm=3.5), params)[0] == 'ok'
+        assert classifyReliability(self._row(rmse_nm=3.5, diameter_nm=24.0), params) == ('borderline', 'rmse')
+        assert classifyReliability(self._row(support=2.0), params) == ('borderline', 'support')
+
+    def test_unknown_support_is_not_a_failure(self):
+        assert classifyReliability(self._row(support=None), LabelConfig())[0] == 'ok'
+
+class TestScoreComponents:
+    def _volume(self):
+        # a full hollow sphere shell and a small cap of another, in one volume
+        vol = np.zeros((60, 120, 60), dtype=np.uint16)
+        zz, yy, xx = np.indices(vol.shape)
+        dist = np.sqrt((zz - 30) ** 2 + (yy - 30) ** 2 + (xx - 30) ** 2)
+        vol[np.abs(dist - 15) <= 1.5] = 1
+        cap = (np.abs(np.sqrt((zz - 30) ** 2 + (yy - 90) ** 2 + (xx - 30) ** 2) - 15) <= 1.5) & (zz > 30 + 11)
+        vol[cap] = 2
+        return vol
+
+    def test_full_shell_ok_and_cap_flagged(self):
+        vol = self._volume()
+        spheres = {}
+        for label_id in (1, 2):
+            coords = np.argwhere(vol == label_id).astype(float)
+            centre, radius = fitSphere(coords)
+            spheres[label_id] = (centre, radius, len(coords))
+        rows = {row['label']: row for row in scoreComponents(vol, spheres, 1.0, LabelConfig())}
+        assert rows[1]['tier'] == 'ok' and abs(rows[1]['diameter_nm'] - 30) < 1
+        assert rows[2]['tier'] != 'ok' and 'coverage' in rows[2]['reasons']
+
+    def test_table_written_with_all_columns(self, tmp_path):
+        vol = self._volume()
+        coords = np.argwhere(vol == 1).astype(float)
+        centre, radius = fitSphere(coords)
+        rows = scoreComponents(vol * (vol == 1), {1: (centre, radius, len(coords))}, 1.0, LabelConfig())
+        writeReliabilityTable(rows, tmp_path / 'r.csv')
+        header, *body = (tmp_path / 'r.csv').read_text().splitlines()
+        assert header.split(',') == RELIABILITY_COLUMNS and len(body) == 1
 
 # ====================
 # Define merge heuristic tests
