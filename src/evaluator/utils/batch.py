@@ -26,14 +26,15 @@ T = TypeVar('T')
 # =========================
 # DEFINE FUNCTION: resolve_mrc_inputs
 # =========================
-def resolve_mrc_inputs(input_path: Path, pattern: str = '*.mrc') -> list[Path]:
+def resolve_mrc_inputs(input_path: Path, patterns: tuple[str, ...] = mrcutil.MRC_PATTERNS) -> list[Path]:
     '''
     Resolve a CLI input path (file or directory) into a sorted list of valid MRC files, logging invalid files
     '''
     if input_path.is_file():
         candidates = [input_path]
     else:
-        candidates = sorted(input_path.glob(pattern))
+        # union over patterns so plain and gzip-compressed MRCs are both found
+        candidates = sorted({f for pattern in patterns for f in input_path.glob(pattern)})
     valid = [f for f in candidates if mrcutil.validateMRCFile(f)]
     for f in candidates:
         if f not in valid:

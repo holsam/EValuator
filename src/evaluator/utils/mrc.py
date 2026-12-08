@@ -22,6 +22,26 @@ from evaluator.utils.settings import lg
 # ====================
 FITTED_MRC_LABEL = 'EValuator: reconstructed model output'
 
+# ====================
+# Define constants: MRC_PATTERNS, MRC_GZ_SUFFIX
+# ====================
+# globs that find MRC inputs, plain and gzip-compressed
+MRC_PATTERNS: tuple[str, ...] = ('*.mrc', '*.mrc.gz')
+MRC_GZ_SUFFIX = '.mrc.gz'
+
+# ====================
+# Define function: mrc_stem
+# ====================
+def mrc_stem(path: Path) -> str:
+    '''
+    File name with a .mrc or .mrc.gz suffix removed (other names returned unchanged).
+    '''
+    name = path.name
+    for suffix in (MRC_GZ_SUFFIX, '.mrc'):
+        if name.endswith(suffix):
+            return name[:-len(suffix)]
+    return name
+
 
 # ====================
 # Define function: validateMRCFile
@@ -64,26 +84,16 @@ def readMRCFile(path: Path):
 # ====================
 # Define function: writeMRCFile
 # ====================
-def writeMRCFile(data: numpy.ndarray, voxel_size_nm: float | None, path: Path):
-    '''
-    Write a numpy array to an MRC file.
-    If voxel_size_nm is provided, encodes it in the header (converting nm back to Angstroms).
-    '''
-    with mrcfile.new(str(path), overwrite=True) as mrc:
-        mrc.set_data(data)
-        if voxel_size_nm is not None:
-            vox_a = voxel_size_nm * 10.0
-            mrc.voxel_size = vox_a
-# ====================
-# Define function: writeMRCFile
-# ====================
-def writeMRCFile(data: numpy.ndarray, voxel_size_nm: float | None, path: Path, *, label: str | None = None):
+def writeMRCFile(data: numpy.ndarray, voxel_size_nm: float | None, path: Path, *, label: str | None = None, compress: bool = False):
     '''
     Write a numpy array to an MRC file.
     If voxel_size_nm is provided, encodes it in the header (converting nm back to Angstroms).
     If label is provided, it is written as the MRC header's first text label (max 80 chars), readable via readMRCLabels.
+    If compress is True, path must end in .mrc.gz (and the reverse), so the name and contents cannot disagree.
     '''
-    with mrcfile.new(str(path), overwrite=True) as mrc:
+    if compress != path.name.endswith(MRC_GZ_SUFFIX):
+        raise ValueError(f'compress={compress} does not match path {path.name!r}: only .mrc.gz paths are compressed')
+    with mrcfile.new(str(path), overwrite=True, compression='gzip' if compress else None) as mrc:
         mrc.set_data(data)
         if voxel_size_nm is not None:
             vox_a = voxel_size_nm * 10.0

@@ -61,6 +61,14 @@ def label(
         Optional[float],
         typer.Option('--max-diameter', help='Override configuration maximum diameter parameter for this run')
     ] = None,
+    z_scale: Annotated[
+        Optional[float],
+        typer.Option('--z-scale', help='Stretch z by this factor when fitting spheres, for vesicles flattened along z by the missing wedge (1 = off; about 1.5 for strongly flattened data)', min=0.1)
+    ] = None,
+    no_compress: Annotated[
+        bool,
+        typer.Option('--no-compress', help='Write the labelled MRC uncompressed (.mrc) instead of gzip (.mrc.gz)')
+    ] = False,
     jobs: Annotated[
         Optional[int],
         typer.Option('-j', '--jobs', help='Maximum parallel worker processes (default: CPU count)', min=1, rich_help_panel='Batch Options')
@@ -79,4 +87,6 @@ def label(
         min_arc_coverage=min_arc_coverage,
         minimum_diameter_nm=minimum_diameter_nm,
         maximum_diameter_nm=maximum_diameter_nm,
+        z_scale=z_scale,
+        compress=False if no_compress else None,
     )

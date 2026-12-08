@@ -1,6 +1,6 @@
 '''
 =======================================
-EValuator: VIEWER TOMOGRAM PAGE
+EValuator: EXPLORE TOMOGRAM PAGE
 =======================================
 '''
 
@@ -13,17 +13,17 @@ import pandas as pd, plotly.graph_objects as go, streamlit as st, subprocess, sy
 from pathlib import Path
 
 # Import EValuator utilities
-from evaluator.utils import io as ioutil
 from evaluator.utils import mrc as mrcutil
+from evaluator.utils import results as resultsutil
 from evaluator.utils.figures import plots as plotutil
 from evaluator.utils.figures.format import pretty_column
 
-# Import EValuator viewer utilities
-from evaluator.commands.viewer.app.components.plotly_camera_sync import plotly_view
-from evaluator.commands.viewer.utils import theme as themeutil
-from evaluator.commands.viewer.utils.export import export_filtered_csv
-from evaluator.commands.viewer.utils.join import join_analyse_model
-from evaluator.commands.viewer.utils.mesh import build_label_mesh_traces, build_point_cloud_trace, dim_trace
+# Import EValuator explore utilities
+from evaluator.commands.explore.app.components.plotly_camera_sync import plotly_view
+from evaluator.commands.explore.utils import theme as themeutil
+from evaluator.commands.explore.utils.export import export_filtered_csv
+from evaluator.commands.explore.utils.join import join_analyse_model
+from evaluator.commands.explore.utils.mesh import build_label_mesh_traces, build_point_cloud_trace, dim_trace
 
 # ====================
 # Define constants
@@ -40,7 +40,7 @@ def _native_open_dialog(title: str, mrc_only: bool) -> str | None:
     '''
     Open 'open file' dialog in a subprocess and return the selected path, '' if cancelled, or None if no GUI toolkit is available / the dialog failed
     '''
-    filetypes = "[('MRC volume', '*.mrc')]" if mrc_only else "[('All files', '*.*')]"
+    filetypes = "[('MRC volume', '*.mrc *.mrc.gz')]" if mrc_only else "[('All files', '*.*')]"
     script = (
         'import tkinter as tk\n'
         'from tkinter import filedialog\n'
@@ -129,7 +129,7 @@ if st.session_state.get('_edit_field'):
         st.rerun()
 
 # ====================
-# Load volumes & build traces for viewer section
+# Load volumes & build traces for explore section
 # ====================
 # Load volumes and build traces (cached per result-set  downsample so drags don't re-run marching_cubes)
 @st.cache_data(show_spinner=False)
@@ -176,17 +176,9 @@ VIEW_LABELS = {'raw': 'Raw tomogram', 'binary': 'Binary segmentation', 'labelled
 # Load results tables and cache on source path
 # ====================
 def _build_results(stem: str, analyse_csv, model_results_path):
-    analyse_df = pd.read_csv(analyse_csv) if analyse_csv else None
-    model_df = pd.DataFrame(ioutil.read_results(model_results_path)[0]) if model_results_path else None
-    joined, _a_names, _m_names = join_analyse_model(analyse_df, model_df, stem)
-
-    # Flatten nested-dict columns (model reliability/sphere_fit/ellipsoid_fit) into real columns
-    for col in list(joined.columns):
-        vals = joined[col].dropna()
-        if not vals.empty and all(isinstance(v, dict) for v in vals):
-            exp = pd.json_normalize(joined[col].apply(lambda v: v if isinstance(v, dict) else {}).tolist()).add_prefix(f'{col}.')
-            exp.index = joined.index
-            joined = pd.concat([joined.drop(columns=[col]), exp], axis=1)
+    analyse_df = resultsutil.load_results(analyse_csv, 'analyse', stem=stem) if analyse_csv else None
+    model_df = resultsutil.load_results(model_results_path, 'model', stem=stem) if model_results_path else None
+    joined, _a_names, _m_names = join_analyse_model(analyse_df, model_df)
 
     def origin(c):
         return 'model' if (c in _m_names or c.split('.', 1)[0] in _m_names) else 'analyse'
@@ -233,10 +225,10 @@ def _figure_for(view_name: str, selected_labels: set[int], visible_labels: set[i
     return fig
 
 # ====================
-# PAGE SECTION: viewer
+# PAGE SECTION: explore
 # ====================
 st.divider()
-st.header('Viewer')
+st.header('Explore')
 
 _downsample = st.session_state['_downsample']
 

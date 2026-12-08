@@ -1,15 +1,15 @@
 '''
 =======================================
-EValuator: VIEWER GALLERY SCANNING UTILITIES
+EValuator: EXPLORE GALLERY SCANNING UTILITIES
 =======================================
 '''
 
 # ====================
 # Import external dependencies
 # ====================
-import csv, os
+import os
 import numpy as np
-from collections import Counter
+import pandas as pd
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,8 +18,9 @@ from typing import Callable
 # ====================
 # Import EValuator utilities
 # ====================
-from evaluator.utils import io as ioutil
-from evaluator.commands.viewer.utils.stems import tomo_stem
+from evaluator.utils import mrc as mrcutil
+from evaluator.utils import results as resultsutil
+from evaluator.utils.stems import tomo_stem
 
 # ====================
 # Pipeline stages
@@ -48,11 +49,16 @@ class ResultSet:
 # ====================
 # Define helper functions
 # ====================
-def _first_existing(*paths: Path | None) -> Path | None:
+def _load_frame(directory: Path | None, command: str) -> pd.DataFrame:
     '''
-    Returns the first path in the list that exists, or None
+    Returns a stage directory's results as one frame, empty when the directory is missing or holds none
     '''
-    return next((p for p in paths if p is not None and p.exists()), None)
+    if directory is None or not directory.is_dir():
+        return pd.DataFrame()
+    try:
+        return resultsutil.load_results(directory, command)
+    except FileNotFoundError:
+        return pd.DataFrame()
 
 def _count_labels(labelled_mrc: Path) -> int:
     '''
@@ -87,34 +93,13 @@ def _count_labels_worker(item: tuple[str, str]) -> tuple[str, int]:
     except Exception:
         return stem, 0
 
-def _counts_from_analyse_csv(path: Path) -> dict[str, int]:
+def _names_in_dir(directory: Path | None, patterns: tuple[str, ...] = mrcutil.MRC_PATTERNS) -> frozenset[str]:
     '''
-    Returns {stem: row count} from a combined analyse results CSV, keyed by the
-    'tomogram' column (a segmentation filename) with known suffixes stripped.
-    Empty dict if the file is unreadable or has no 'tomogram' column.
-    '''
-    counts: Counter[str] = Counter()
-    try:
-        with path.open(newline='') as fh:
-            reader = csv.DictReader(fh)
-            if not reader.fieldnames or 'tomogram' not in reader.fieldnames:
-                return {}
-            for row in reader:
-                name = (row.get('tomogram') or '').strip()
-                if not name:
-                    continue
-                counts[tomo_stem(name)] += 1
-    except OSError:
-        return {}
-    return dict(counts)
-
-def _names_in_dir(directory: Path | None, pattern: str = '*.mrc') -> frozenset[str]:
-    '''
-    Returns the set of filenames matching pattern in a directory, or an empty set if the directory is missing
+    Returns the set of filenames matching any pattern in a directory, or an empty set if the directory is missing
     '''
     if directory is None or not directory.is_dir():
         return frozenset()
-    return frozenset(p.name for p in directory.glob(pattern))
+    return frozenset(p.name for pattern in patterns for p in directory.glob(pattern))
 
 def _stem_map(names: frozenset[str]) -> dict[str, str]:
     '''
@@ -177,37 +162,22 @@ def scan_stage_dirs(
     mod_d = stage_dirs.get('model')
     ana_d = stage_dirs.get('analyse')
 
-    # Model results files: per-file '<stem>_model_results.{csv,json}' (as written by
-    # the model command) plus the legacy shared 'model_results.{csv,json}'. Records
-    # are keyed per stem by their source_file, and the file each stem came from is
-    # kept so the tomogram page can load just that stem's results.
+    # Model and analyse results: one frame each, plus the file each stem came from so the tomogram page can load just that stem
     _emit('model', 'Reading model results files...')
-    records_by_stem: dict[str, list[dict]] = {}
-    results_path_by_stem: dict[str, Path] = {}
-    if mod_d and mod_d.is_dir():
-        results_files = sorted(
-            {p for pat in ('*_model_results.csv', '*_model_results.json',
-                           'model_results.csv', 'model_results.json')
-             for p in mod_d.glob(pat)}
-        )
-        for results_path in results_files:
-            for record in ioutil.read_results(results_path)[0]:
-                source_file = record.get('source_file')
-                if source_file:
-                    stem = tomo_stem(source_file)
-                    records_by_stem.setdefault(stem, []).append(record)
-                    results_path_by_stem.setdefault(stem, results_path)
-    _emit('model', f'Model results: {len(records_by_stem)} stems with records')
-
-    # Per-stem vesicle counts from a combined analyse CSV (cheap: one file read)
-    shared_analyse = _first_existing(
-        *([ana_d / 'evaluator-analyse_results.csv'] if ana_d else []),
+    model_df = _load_frame(mod_d, 'model')
+    model_paths = resultsutil.find_results(mod_d, 'model') if mod_d and mod_d.is_dir() else {}
+    n_fitted: dict[str, int] = model_df['stem'].value_counts().to_dict() if 'stem' in model_df.columns else {}
+    n_reliable_by_stem: dict[str, int] = (
+        model_df['reliability.is_reliable'].fillna(False).astype(bool).groupby(model_df['stem']).sum().astype(int).to_dict()
+        if 'reliability.is_reliable' in model_df.columns else {}
     )
-    analyse_counts: dict[str, int] = {}
-    if shared_analyse:
-        _emit('analyse', 'Reading analyse results CSV...')
-        analyse_counts = _counts_from_analyse_csv(shared_analyse)
-        _emit('analyse', f'Analyse results: {len(analyse_counts)} stems with rows')
+    _emit('model', f'Model results: {len(n_fitted)} stems with records')
+
+    _emit('analyse', 'Reading analyse results...')
+    analyse_df = _load_frame(ana_d, 'analyse')
+    analyse_paths = resultsutil.find_results(ana_d, 'analyse') if ana_d and ana_d.is_dir() else {}
+    analyse_counts: dict[str, int] = analyse_df['stem'].value_counts().to_dict() if 'stem' in analyse_df.columns else {}
+    _emit('analyse', f'Analyse results: {len(analyse_counts)} stems with rows')
 
     # List each directory once; resolve per-stem paths by membership
     _emit('list', 'Listing stage directories...')
@@ -215,7 +185,6 @@ def scan_stage_dirs(
     seg_names = _names_in_dir(seg_d)
     lab_names = _names_in_dir(lab_d)
     mod_names = _names_in_dir(mod_d)
-    ana_names = _names_in_dir(ana_d, '*.csv')
 
     # Canonical stem -> actual filename for each stage that names files per tomogram
     raw_map = _stem_map(raw_names)
@@ -227,7 +196,7 @@ def scan_stage_dirs(
         | set(seg_map)
         | set(lab_map)
         | {tomo_stem(name) for name in mod_names}
-        | set(records_by_stem),
+        | set(n_fitted),
     )
     _emit('resolve', f'Resolving paths for {len(stems)} stems...', 0, len(stems))
 
@@ -244,18 +213,14 @@ def scan_stage_dirs(
             f'{stem}_fitted.mrc', 'model_fitted.mrc',
             glob_fallback=f'{stem}*fitted*.mrc',
         )
-        analyse_csv = shared_analyse or _pick(ana_d, ana_names, f'{stem}_analyse.csv', f'{stem}.csv')
+        analyse_csv = analyse_paths.get(stem)
 
-        stem_records = records_by_stem.get(stem, [])
-        has_model_output = bool(stem_records) and fitted_mrc is not None
-        n_reliable = (
-            sum(1 for r in stem_records if r.get('reliability', {}).get('is_reliable'))
-            if stem_records else None
-        )
+        has_model_output = stem in n_fitted and fitted_mrc is not None
+        n_reliable = n_reliable_by_stem.get(stem, 0) if stem in n_fitted else None
 
         n_vesicles: int | None
-        if stem_records:
-            n_vesicles = len(stem_records)
+        if stem in n_fitted:
+            n_vesicles = n_fitted[stem]
         elif stem in analyse_counts:
             n_vesicles = analyse_counts[stem]
         elif labelled_mrc is not None and labelled_mrc.exists():
@@ -271,7 +236,7 @@ def scan_stage_dirs(
             'raw_mrc': raw_mrc,
             'binary_mrc': binary_mrc,
             'analyse_csv': analyse_csv,
-            'model_results_path': results_path_by_stem.get(stem) if has_model_output else None,
+            'model_results_path': model_paths.get(stem) if has_model_output else None,
             'n_vesicles': n_vesicles,
             'n_reliable': n_reliable,
         })

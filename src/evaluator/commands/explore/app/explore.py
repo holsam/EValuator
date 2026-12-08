@@ -1,6 +1,6 @@
 '''
 =======================================
-EValuator: VIEWER STREAMLIT ENTRY POINT
+EValuator: EXPLORE STREAMLIT ENTRY POINT
 =======================================
 '''
 
@@ -11,16 +11,16 @@ import streamlit as st, sys
 from pathlib import Path
 
 # ====================
-# Import EValuator viewer utilities
+# Import EValuator explore utilities
 # ====================
-from evaluator.commands.viewer.app.settings_pane import render as _render_settings
-from evaluator.commands.viewer.app.settings_pane import render_downsample as _render_downsample
-from evaluator.commands.viewer.utils.gallery import default_stage_dirs
+from evaluator.commands.explore.app.settings_pane import render as _render_settings
+from evaluator.commands.explore.app.settings_pane import render_downsample as _render_downsample
+from evaluator.commands.explore.utils.gallery import default_stage_dirs
 
 # ====================
 # Configure page
 # ====================
-st.set_page_config(page_title='EValuator Viewer', layout='wide')
+st.set_page_config(page_title='EValuator Explore', layout='wide')
 
 # ====================
 # Initialise session state

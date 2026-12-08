@@ -1,6 +1,6 @@
 [project]
 name = "EValuator"
-version = "2.0.0"
+version = "3.0.0"
 description = "A command line tool for automated morphological analysis and visualisation of extracellular vesicles (EVs) from cryo-electron tomography (cryo-ET) data."
 authors = [
     { name = "Samuel Holland", email = "hol_sam@icloud.com" }
@@ -32,7 +32,7 @@ dependencies = [
 evaluator = "evaluator.cli:evaluator"
 
 [project.optional-dependencies]
-viewer = [
+explore = [
     "plotly>=6.0",
     "streamlit>=1.57",
 ]
@@ -40,6 +40,9 @@ plot = [
     "kaleido>=1.0",
     "openpyxl>=3.1.5",
     "plotly>=6.0",
+]
+gui = [
+    "pyside6-essentials>6.9",
 ]
 
 [build-system]
@@ -54,7 +57,7 @@ include = [
     "LICENSE",   # Include the LICENSE file
     "README.md", # Include README or other files
     "src/evaluator/config.toml",
-    "src/evaluator/commands/viewer/app/**",
+    "src/evaluator/commands/explore/app/**",
     "docs/*",
 ]
 
@@ -74,7 +77,7 @@ omit = [
     "src/evaluator/cli/*",           # Typer wiring; covered by CLI tests
     "src/evaluator/commands/visualise.py",  # rendering functions; visual inspection only
     "src/evaluator/utils/display.py",       # rendering functions; visual inspection only
-    "src/evaluator/commands/viewer/app/*",  # Streamlit UI code; visual inspection only
+    "src/evaluator/commands/explore/app/*",  # Streamlit UI code; visual inspection only
 ]
 
 [tool.coverage.report]

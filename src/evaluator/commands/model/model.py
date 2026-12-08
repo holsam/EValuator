@@ -18,6 +18,7 @@ from evaluator.utils import config as confutil
 from evaluator.utils import io
 from evaluator.utils import mrc as mrcutil
 from evaluator.utils import paths as pathutil
+from evaluator.utils import results as resultsutil
 from evaluator.utils.settings import lg
 
 # ====================
@@ -29,15 +30,19 @@ from evaluator.commands.model.utils.reconstruction import build_fitted_mrc
 # ====================
 # model_evs: orchestration logic for model command
 # ====================
-def model_batch(input_path, output_dir, max_workers=None, **overrides) -> None:
+def model_batch(input_path, output_dir, max_workers=None, *, collate: bool | None = None, **overrides) -> None:
     '''
-    Resolve input_path (file or directory) to labelled MRC files and model each in parallel
+    Resolve input_path (file or directory) to labelled MRC files and model each in parallel, then collate the per-tomogram results unless disabled
     '''
     mrc_files = batchutil.resolve_mrc_inputs(input_path)
-    config, _ = confutil.load_config(output_dir)
+    config, evaluator_dir = confutil.load_config(output_dir)
     max_workers = max_workers if max_workers is not None else config.model.max_workers
     worker = partial(model_evs, output_dir=output_dir, **overrides)
     batchutil.run_batch(mrc_files, worker=worker, desc="Labelled files processed", max_workers=max_workers)
+    if config.output.collate if collate is None else collate:
+        collated = resultsutil.collate(evaluator_dir / "model", 'model', config.output.format)
+        if collated is not None:
+            lg.info("model | Collated results saved to: {}", collated)
 
 # ====================
 # model_evs: orchestration logic for individual MRC file
@@ -82,7 +87,7 @@ def model_evs(
     # Create output directory
     out_dir = pathutil.generate_command_output_dir(evaluator_dir, "model")
     confutil.write_params(params, out_dir)
-    lg.debug("model | Saving results file as {}_model_results.{}", input_file.stem, config.output.format)
+    lg.debug("model | Saving results file as {}_model_results.{}", mrcutil.mrc_stem(input_file), config.output.format)
     provenance = {
         "command": "model",
         "source_file": str(input_file),
@@ -92,17 +97,17 @@ def model_evs(
     write_result = io.write_results(
         records=records,
         parameters=provenance,
-        output_path=out_dir/f"{input_file.stem}_model_results",
+        output_path=out_dir / resultsutil.per_tomo_name(mrcutil.mrc_stem(input_file), 'model'),
         output_format=config.output.format,
     )
 
     # Build the fitted MRC file for visualisation
-    lg.debug("model | Building fitted MRC file as {}_model_fitted.mrc", input_file.stem)
+    lg.debug("model | Building fitted MRC file as {}_model_fitted.mrc", mrcutil.mrc_stem(input_file))
     fitted_volume = build_fitted_mrc(
         shape=labelled_data.shape,
         fit_records=records,
         voxel_size_nm=voxel_size_nm,
     )
-    mrc_out_file = out_dir / f"{input_file.stem}_model_fitted.mrc"
+    mrc_out_file = out_dir / f"{mrcutil.mrc_stem(input_file)}_model_fitted.mrc"
     mrcutil.writeMRCFile(fitted_volume.astype(np.uint16), voxel_size_nm, mrc_out_file, label=mrcutil.FITTED_MRC_LABEL)
     lg.debug(f"model | Wrote fitted MRC file")

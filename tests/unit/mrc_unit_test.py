@@ -156,3 +156,29 @@ class TestLabelComponents:
         """
         _, n = labelComponents(hollow_sphere_vol)
         assert n == 1
+# -- Define gzip and name helper tests -------
+class TestGzipAndStem:
+    def test_gzip_roundtrip_keeps_data_voxel_size_and_label(self, tmp_path):
+        p = tmp_path / "rt.mrc.gz"
+        data = np.arange(27, dtype=np.float32).reshape(3, 3, 3)
+        writeMRCFile(data, 0.536, p, label=FITTED_MRC_LABEL, compress=True)
+        read, vox_nm = readMRCFile(p)
+        assert np.allclose(read, data)
+        assert np.isclose(vox_nm, 0.536, rtol=1e-3)
+        assert readMRCLabels(p) == [FITTED_MRC_LABEL]
+    def test_compress_requires_gz_suffix(self, tmp_path):
+        with pytest.raises(ValueError):
+            writeMRCFile(np.zeros((2, 2, 2), dtype=np.float32), 1.0, tmp_path / "x.mrc", compress=True)
+    def test_gz_suffix_requires_compress(self, tmp_path):
+        with pytest.raises(ValueError):
+            writeMRCFile(np.zeros((2, 2, 2), dtype=np.float32), 1.0, tmp_path / "x.mrc.gz")
+    @pytest.mark.parametrize('name, expected', [
+        ('a.mrc', 'a'),
+        ('a.mrc.gz', 'a'),
+        ('a.b.mrc.gz', 'a.b'),
+        ('a.csv', 'a.csv'),
+    ])
+    def test_mrc_stem(self, tmp_path, name, expected):
+        assert mrcutil.mrc_stem(tmp_path / name) == expected
+    def test_mrc_patterns_cover_both_kinds(self):
+        assert mrcutil.MRC_PATTERNS == ('*.mrc', '*.mrc.gz')

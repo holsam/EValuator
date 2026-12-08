@@ -1,6 +1,6 @@
 '''
 =======================================
-EValuator: VIEWER STREAMLIT DISPATCH
+EValuator: EXPLORE STREAMLIT DISPATCH
 =======================================
 '''
 
@@ -52,14 +52,14 @@ def resolve_streamlit(streamlit_bin: Path | None) -> Path:
         if local.exists():
             return local
         else:
-            raise StreamlitNotFoundError('streamlit not found on PATH. Ensure evaluator was installed with its viewer dependencies, or pass --streamlit-bin.')
+            raise StreamlitNotFoundError('streamlit not found on PATH. Ensure evaluator was installed with its explore dependencies, or pass --streamlit-bin.')
     return Path(found)
 
 def _app_path() -> Path:
     '''
     Returns the packaged Streamlit entrypoint script path
     '''
-    return Path(str(pkg_files('evaluator.commands.viewer') / 'app' / 'viewer.py'))
+    return Path(str(pkg_files('evaluator.commands.explore') / 'app' / 'explore.py'))
 
 def resolve_port(port: int) -> int:
     '''
@@ -71,10 +71,10 @@ def resolve_port(port: int) -> int:
         try:
             s.connect(('localhost', port))
             s.shutdown(2)
-            lg.warning(f'viewer | localhost:{port} is in use by another process, falling back to default')
+            lg.warning(f'explore | localhost:{port} is in use by another process, falling back to default')
             port = 0
         except socket.error:
-            lg.debug(f'viewer | localhost:{port} is available for use')
+            lg.debug(f'explore | localhost:{port} is available for use')
         finally:
             s.close()
     return port
@@ -91,8 +91,8 @@ def dispatch(streamlit_bin: Path, root_dir: Path, port: int) -> None:
         '--global.showWarningOnDirectExecution', 'false',
         '--', str(root_dir),
     ]
-    lg.info(f"viewer | launching: {' '.join(cmd)}")
-    print('Starting EValuator viewer (Ctrl-C to stop)...', flush=True)
+    lg.info(f"explore | launching: {' '.join(cmd)}")
+    print('Starting EValuator explore (Ctrl-C to stop)...', flush=True)
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
     opened=False
     try:
@@ -107,7 +107,7 @@ def dispatch(streamlit_bin: Path, root_dir: Path, port: int) -> None:
                     opened = True
                     webbrowser.open(m.group(0))
             else:
-                (lg.debug if _NOISE.search(line) else lg.info)(f'viewer | {line}')
+                (lg.debug if _NOISE.search(line) else lg.info)(f'explore | {line}')
         proc.wait()
     except KeyboardInterrupt:
         proc.terminate()

@@ -21,6 +21,20 @@ def generate_command_output_dir(evaluator_dir: Path, command: str) -> Path:
     return out_dir
 
 # =========================
+# DEFINE FUNCTION: unique_path
+# =========================
+def unique_path(directory: Path, stem: str, suffix: str) -> Path:
+    '''
+    First free path of the form <stem><suffix>, <stem>-1<suffix>, <stem>-2<suffix>, ... in directory.
+    '''
+    path = directory / f'{stem}{suffix}'
+    counter = 1
+    while path.exists():
+        path = directory / f'{stem}-{counter}{suffix}'
+        counter += 1
+    return path
+
+# =========================
 # DEFINE FUNCTION: checkUniqueFileName
 # =========================
 def checkUniqueFileName(
@@ -36,33 +50,21 @@ def checkUniqueFileName(
     suffix if a file with the same name already exists.
 
     Naming patterns by command:
-        analyse  → evaluator-analyse_results.csv
-        label    → <orig_name>_overlay-<overlay_style>.<fmt>
+        label    →<orig_name>_overlay-<overlay_style>.<fmt>
         overlay  → <orig_name>_overlay-<overlay_style>.<fmt>
         visualise→ <orig_name>_<vis_out>.<fmt>
-        viewer   → <orig_name>_filtered.csv
+        explore   → <orig_name>_filtered.csv
     '''
     naming_patterns = {
-        "analyse": "evaluator-analyse_results",
         "label": ''.join([orig_name, "_overlay-", overlay_style]),
         "overlay": ''.join([orig_name, "_overlay-", overlay_style]),
         "visualise": ''.join([orig_name, "_", vis_out]),
-        "viewer": ''.join([orig_name, "_filtered"])
+        "explore": ''.join([orig_name, "_filtered"])
     }
     out_fmt = {
-        "analyse": ".csv",
         "label": ''.join([".", fmt]),
         "overlay": ''.join([".", fmt]),
         "visualise": ''.join([".", fmt]),
-        "viewer": ".csv"
+        "explore": ".csv"
     }
-    out_filepath = Path(out_dir, ''.join([naming_patterns[command], out_fmt[command]]))
-    if out_filepath.exists():
-        file_counter = 1
-        while True:
-            out_filepath = Path(out_dir, ''.join([naming_patterns[command], "-", str(file_counter), out_fmt[command]]))
-            if out_filepath.exists():
-                file_counter += 1
-            else:
-                break
-    return out_filepath
+    return unique_path(out_dir, naming_patterns[command], out_fmt[command])

@@ -6,7 +6,7 @@ import pandas as pd
 # -- Import internal dependencies ------
 from evaluator.commands.analyse.utils.filtering import checkEnclosed, morphologicalDilation
 from evaluator.commands.analyse.utils.geometry import arcCoverage, deriveAxes, measureAxes, shellVolume, sphereFitResidual
-from evaluator.commands.analyse.utils.io import saveResultsCSV
+from evaluator.commands.analyse.utils.io import saveResults
 from evaluator.commands.analyse.utils.measurement import classifyVesicle, computeSurfaceArea, estimateMembraneThickness, measureEccentricityAspectRatio, measureLumenVolume, measureMembraneVolumeDiameter, measureXYDiameter, touchesZBoundary
 from tests.unit.conftest import R_INNER, R_OUTER, VOX_NM_SMALL
 
@@ -428,30 +428,52 @@ class TestClassifyVesicle:
         assert 'touches_z_boundary' not in inspect.signature(classifyVesicle).parameters
 
 # -- Define results saving test --------
-class TestSaveResultsCSV:
-    def test_file_created(self, tmp_path):
-        records = [{"tomogram": "t.mrc", "label": 1, "equiv_diameter_nm": 50.0}]
-        out = tmp_path / "results.csv"
-        saveResultsCSV(records, out)
-        assert out.exists()
-    def test_row_count_matches(self, tmp_path):
-        records = [
-            {"tomogram": "t.mrc", "label": 1, "val": 10.0},
-            {"tomogram": "t.mrc", "label": 2, "val": 20.0},
+class TestSaveResults:
+    def _records(self):
+        return [
+            {"tomogram": "a_labelled.mrc", "label": 1, "equiv_diameter_nm": 50.0},
+            {"tomogram": "a_labelled.mrc", "label": 2, "equiv_diameter_nm": 60.0},
+            {"tomogram": "b_labelled.mrc.gz", "label": 1, "equiv_diameter_nm": 70.0},
         ]
-        out = tmp_path / "results.csv"
-        saveResultsCSV(records, out)
-        df = pd.read_csv(out)
-        assert len(df) == 2
-    def test_columns_match_records(self, tmp_path):
-        records = [{"tomogram": "t.mrc", "label": 1, "equiv_diameter_nm": 99.0}]
-        out = tmp_path / "results.csv"
-        df = saveResultsCSV(records, out)
-        assert "tomogram" in df.columns
-        assert "label" in df.columns
-        assert "equiv_diameter_nm" in df.columns
-    def test_returns_dataframe(self, tmp_path):
-        records = [{"a": 1}]
-        out = tmp_path / "r.csv"
-        result = saveResultsCSV(records, out)
-        assert isinstance(result, pd.DataFrame)
+
+    def test_one_file_per_tomogram(self, tmp_path):
+        saveResults(self._records(), tmp_path, "json", {"command": "analyse"})
+        assert sorted(p.name for p in tmp_path.glob("*.json")) == ["a_labelled_analyse_results.json", "b_labelled_analyse_results.json"]
+
+    def test_returns_every_row_as_dataframe(self, tmp_path):
+        df = saveResults(self._records(), tmp_path, "json", {"command": "analyse"})
+        assert isinstance(df, pd.DataFrame) and len(df) == 3 and "tomogram" in df.columns
+
+    def test_dotted_stem_is_kept(self, tmp_path):
+        saveResults([{"tomogram": "x_Vol.denoised_labelled.mrc", "label": 1}], tmp_path, "json", {})
+        assert (tmp_path / "x_Vol.denoised_labelled_analyse_results.json").exists()
+
+    def test_csv_format_writes_a_sidecar_per_file(self, tmp_path):
+        saveResults(self._records(), tmp_path, "csv", {"command": "analyse"})
+        assert (tmp_path / "a_labelled_analyse_results.params.toml").exists()
+        assert (tmp_path / "b_labelled_analyse_results.params.toml").exists()
+
+    def test_provenance_records_source_file(self, tmp_path):
+        from evaluator.utils import io as ioutil
+        saveResults(self._records(), tmp_path, "json", {"command": "analyse"})
+        _, params = ioutil.read_results(tmp_path / "a_labelled_analyse_results.json")
+        assert params["source_file"] == "a_labelled.mrc" and params["n_components"] == 2
+
+# -- Define component centroid test ----------
+class TestProcessComponentCentroid:
+    def test_centroid_columns_match_sphere_centre_and_follow_label(self):
+        """Centroid columns equal the sphere centre and sit straight after label."""
+        from skimage import measure
+        from evaluator.commands.analyse.analyse import processComponent
+        centre = (25, 30, 35)
+        zz, yy, xx = np.indices((60, 60, 60))
+        vol = (((zz - centre[0]) ** 2 + (yy - centre[1]) ** 2 + (xx - centre[2]) ** 2) <= 12 ** 2).astype(np.int32)
+        props = measure.regionprops(vol)[0]
+        qc_params = {"qc_max_sphere_rmse_rel": 1.0, "qc_max_aspect_ratio": 10.0, "qc_min_solidity": 0.0, "qc_min_arc_coverage": 0.0, "qc_max_fit_points": 4000}
+        rec = processComponent(1, vol, props, 0.5, 'synthetic.mrc', 0.5, 3.0, 'test', qc_params)
+        keys = list(rec)
+        i = keys.index('label')
+        assert keys[i + 1:i + 4] == ['centroid_z_vox', 'centroid_y_vox', 'centroid_x_vox']
+        assert rec['centroid_z_vox'] == pytest.approx(centre[0], abs=0.01)
+        assert rec['centroid_y_vox'] == pytest.approx(centre[1], abs=0.01)
+        assert rec['centroid_x_vox'] == pytest.approx(centre[2], abs=0.01)

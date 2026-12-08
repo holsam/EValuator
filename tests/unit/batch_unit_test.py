@@ -72,3 +72,11 @@ class TestRunBatch:
 
     def test_run_batch_empty_input(self):
         assert batchutil.run_batch([], worker=lambda p: p) == []
+
+class TestResolveMrcInputsGzip:
+    def test_resolve_mrc_inputs_directory_finds_plain_and_gzip(self, tmp_path, monkeypatch):
+        for name in ('b.mrc.gz', 'a.mrc'):
+            (tmp_path / name).write_bytes(b'')
+        monkeypatch.setattr(batchutil.mrcutil, 'validateMRCFile', lambda p: True)
+        result = batchutil.resolve_mrc_inputs(tmp_path)
+        assert result == [tmp_path / 'a.mrc', tmp_path / 'b.mrc.gz']

@@ -95,18 +95,39 @@ debug = false
 
 # Output format configuration default
 [output] 
-format = "json"
+format = "csv"
+collate = true     # also write <command>_results_all after analyse and model runs
 
 # Label command default configuration parameters
 [label]
-min_arc_coverage = 0.30
+min_arc_coverage = 0.15
+fit_tolerance_nm = 4.0
+min_shell_fraction = 0.40
+max_fit_rmse_nm = 3.5
+max_fit_rmse_rel = 0.12
+min_sphere_extent_ratio = 0.70
+max_sphere_extent_ratio = 1.35
+max_edge_overshoot = 0.05
+duplicate_centre_frac = 0.5
+edge_fragment_max_diameter_nm = 60.0
+max_sphere_overlap = 0.35
+z_scale = 1.0
+reliability_max_rmse_nm = 3.0
+reliability_max_rmse_rel = 0.08
+reliability_min_support = 0.20
+reliability_max_support = 1.5
+reliability_min_arc_coverage = 0.25
+split_fused_components = true
+split_min_voxels = 100000
+split_keep_remainder = false
 merge_centre_tol_factor = 0.573
 merge_radius_tol_pct = 0.30
-merge_concentric_radius_pct = 0.10
+merge_concentric_radius_pct = 0.20
 merge_concentric_centre_frac = 0.25
 maximum_diameter_nm = 500.0
 minimum_diameter_nm = 20.0
 membrane_thickness_nm = 2.6
+compress = true
 max_workers = 0
 
 # Model command default configuration parameters
@@ -143,6 +164,8 @@ alpha_fill = 0.35               # opacity of filled overlay regions
 contour_linewidth = 1.0         # line width for contour overlays
 label_fontsize = 6              # font size for component label text annotations
 figure_dpi = 300                # output image resolution in dots per inch
+diameter_column = "equiv_diameter_nm"  # analyse CSV column drawn as the diameter overlay
+export_scale = 3.0              # export resolution as a multiple of the on-screen figure
 max_workers = 0
 ```
 
@@ -152,7 +175,7 @@ Section reference:
 - **`[label]`**: default values for `label` command filtering options (`--min-diam`, `--max-diam`), the membrane thickness assumption used to convert diameter limits to voxel-count limits.
 - **`[analyse]`**: — default values for `analyse` filtering options (`--fill-threshold`), and the vesicle-vs-debris QC thresholds (`qc_max_sphere_rmse_rel`, `qc_max_aspect_ratio`, `qc_min_solidity`, `qc_min_arc_coverage`, `qc_max_fit_points`).
 - **`[model]`**: default values for the `model` reliability gate (`rmse_relative_max`, `min_points`, `min_latitude_span_deg`).
-- **`[visualise]`**: default values for `visualise` commands: overlay styles, panel tiling, appearance of all matplotlib-generated outputs (overlay images, Z-stack movies), frame rate for Z-stack movies and downsampling factor for isometric renders.
+- **`[visualise]`**: default values for `visualise` commands: overlay styles, panel tiling, appearance of all matplotlib-generated outputs (overlay images, Z-stack movies), frame rate for Z-stack movies, downsampling factor for isometric renders, the CSV column drawn by the diameter overlay (`diameter_column`) and the resolution multiple for exported figures (`export_scale`).
 
 Unknown keys in any section are rejected at load time, and EValuator will raise a `ConfigError` naming the unknown key. `evaluator config` can then be run to reopen the file and correct it.
 

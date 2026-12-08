@@ -21,6 +21,7 @@ from evaluator.utils import batch as batchutil
 from evaluator.utils import config as confutil
 from evaluator.utils import mrc as mrcutil
 from evaluator.utils import paths as pathutil
+from evaluator.utils import results as resultsutil
 from evaluator.utils.settings import lg
 
 # ====================
@@ -34,6 +35,8 @@ from evaluator.commands.analyse.utils import filtering, geometry, io, measuremen
 def analyse(
     input,
     output,
+    *,
+    collate: bool | None = None,
     **overrides,
 ):
     # Load configuration file
@@ -50,9 +53,6 @@ def analyse(
     lg.debug(f"analyse | Creating output directory structure...")
     out_dir = pathutil.generate_command_output_dir(evaluator_dir, "analyse")
     confutil.write_params(params, out_dir)
-    # Define output file path
-    lg.debug(f"analyse | Defining output file...")
-    out_file = pathutil.checkUniqueFileName(out_dir, "analyse")
     # Print number of files to analyse
     print(f"{len(seg_files)} segmentation files found") if not len(seg_files) == 1 else print(f"1 segmentation file found")
     # Record and print start time
@@ -79,12 +79,17 @@ def analyse(
     print(f"EV analysis pipeline finished: {END_TIME.strftime('%Y-%m-%d %H:%M:%S')}")
     if not analyse_results:
         lg.warning(f"No EVs detected across all segmentation files.")
-        lg.warning(f"Nothing saved to {out_file}.")
+        lg.warning(f"Nothing saved to {out_dir}.")
         return
-    lg.debug(f"analyse | Saving output CSV ({out_file.name})...")
-    analyse_df = io.saveResultsCSV(analyse_results, out_file)
+    lg.debug(f"analyse | Saving per-tomogram results ({config.output.format})...")
+    parameters = {'command': 'analyse', 'config': params.model_dump(mode='json', exclude_none=True)}
+    analyse_df = io.saveResults(analyse_results, out_dir, config.output.format, parameters)
+    if config.output.collate if collate is None else collate:
+        lg.debug(f"analyse | Collating per-tomogram results...")
+        collated = resultsutil.collate(out_dir, 'analyse', config.output.format)
+        lg.info(f"analyse | Collated results saved to: {collated}")
     lg.debug(f"analyse | Printing summary message...")
-    io.printSummaryMessage(results=analyse_df, nfiles=len(seg_files), startt=START_TIME, endt=END_TIME, out_path=out_file)
+    io.printSummaryMessage(results=analyse_df, nfiles=len(seg_files), startt=START_TIME, endt=END_TIME, out_path=out_dir)
 
 # =========================
 # DEFINE FUNCTION: processSegmentation
@@ -187,6 +192,9 @@ def processComponent(component_label, labelled_volumes, component_properties, vo
     return {
         "tomogram": filename,
         "label": component_label,
+        "centroid_z_vox": round(float(component_properties.centroid[0]), 2),
+        "centroid_y_vox": round(float(component_properties.centroid[1]), 2),
+        "centroid_x_vox": round(float(component_properties.centroid[2]), 2),
         "equiv_diameter_nm": round(equiv_diameter_nm, 2),
         "xy_diameter_nm": round(xy_diameter_nm, 2),
         "major_axis_diameter": round(major_axis_diameter, 2),

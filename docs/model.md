@@ -38,8 +38,8 @@ Options:
 Global verbosity options (`-v` / `-vv`) are set on the `evaluator` command itself, and should be included before the `model` subcommand:
 
 ```sh
-evaluator -v model evaluator/label/tomo_seg_labelled.mrc
-evaluator -vv model evaluator/label/tomo_seg_labelled.mrc
+evaluator -v model evaluator/label/tomo_seg_labelled.mrc.gz
+evaluator -vv model evaluator/label/tomo_seg_labelled.mrc.gz
 ```
 
 ### Reliability thresholds
@@ -53,7 +53,8 @@ All three reliability criteria are editable using a configuration file, but are 
 
 Results are written under the output directory (default: current working directory) to `evaluator/model/`:
 
-- `model_results.json` (or `.csv`, depending on `format` under `[output]` in your configuration file) — one entry per successfully fitted vesicle.
+- `<name>_model_results.json` (or `.csv`, depending on `format` under `[output]` in your configuration file), one per labelled input — one entry per successfully fitted vesicle.
+- `model_results_all.json` (or `.csv`), the same entries for every tomogram in the directory, unless `--no-collation` is passed or `collate = false` is set under `[output]`.
 - `model_fitted.mrc` — a rasterised reconstruction of the fitted primitives, using the same label values as the input. Only vesicles passing the reliability gate are included; this is not currently configurable.
 - `params.toml` — the resolved `[model]` parameters used for this run.
 
@@ -90,7 +91,7 @@ Field | Description | Type / units
 
 <sup>**6**</sup> `sphere_fit` contains `centre`, `radius`, `rmse_nm`, `bic`. `ellipsoid_fit` contains `centre`, `radii`, `orientation`, `rmse_nm`, `bic`. These are reported for both fit attempts regardless of `chosen_model`, so the non-chosen fit's numbers remain available for comparison.
 
-**CSV output:** if `format = "csv"` is set under `[output]` in your configuration, the nested fields (`centre`, `radii`, `orientation`, `reliability`, `beam_axis`, `sphere_fit`, `ellipsoid_fit`) are JSON-encoded as strings within their CSV cell — parse them with `json.loads()` (or equivalent) to recover the structured data. In this mode, run parameters are written separately to `params.toml` rather than being inlined alongside the results.
+**CSV output:** if `format = "csv"` is set under `[output]` in your configuration, the nested fields (`centre`, `radii`, `orientation`, `reliability`, `beam_axis`, `sphere_fit`, `ellipsoid_fit`) are JSON-encoded as strings within their CSV cell — parse them with `json.loads()` (or equivalent) to recover the structured data. In this mode, run parameters are written separately to `<name>_model_results.params.toml` beside each results file rather than being inlined alongside the results.
 
 <br>
 

@@ -13,12 +13,14 @@
   - [unit/batch\_unit\_test.py](#unitbatch_unit_testpy)
   - [unit/config\_unit\_test.py](#unitconfig_unit_testpy)
   - [unit/display\_unit\_test.py](#unitdisplay_unit_testpy)
+  - [unit/io\_unit\_test.py](#unitio_unit_testpy)
   - [unit/label\_unit\_test.py](#unitlabel_unit_testpy)
   - [unit/model\_unit\_test.py](#unitmodel_unit_testpy)
   - [unit/mrc\_unit\_test.py](#unitmrc_unit_testpy)
   - [unit/paths\_unit\_test.py](#unitpaths_unit_testpy)
   - [unit/plot\_unit\_test.py](#unitplot_unit_testpy)
-  - [unit/viewer\_unit\_test.py](#unitviewer_unit_testpy)
+  - [unit/results\_unit\_test.py](#unitresults_unit_testpy)
+  - [unit/explore\_unit\_test.py](#unitexplore_unit_testpy)
   - [integration/analyse\_integration\_test.py](#integrationanalyse_integration_testpy)
   - [integration/config\_integration\_test.py](#integrationconfig_integration_testpy)
   - [integration/label\_integration\_test.py](#integrationlabel_integration_testpy)
@@ -30,7 +32,7 @@
 The EValuator test suite uses [pytest](https://docs.pytest.org) and [pytest-cov](https://pytest-cov.readthedocs.io) and is organised into three sections:
 - **Unit tests:** fast, in-memory tests for individual functions.
     - Most use small numpy arrays or point clouds constructed inline in fixtures/helpers, so no MRC files are read or written.
-    - These cover measurement/geometry/filtering/IO helpers, MRC utilities, path utilities, the batch-processing helper, the pydantic-based configuration system, visualisation display utilities, label merge/geometric-proxy heuristics, the model least-squares fitting and reconstruction code, the plot command's input resolution and R dispatch logic, and the viewer command's helpers.
+    - These cover measurement/geometry/filtering/IO helpers, MRC utilities, path utilities, the batch-processing helper, the pydantic-based configuration system, visualisation display utilities, label merge/geometric-proxy heuristics, the model least-squares fitting and reconstruction code, the plot command's input resolution and R dispatch logic, and the explore command's helpers.
 - **Integration tests:** tests that call top-level command functions (`label_components`, `analyse`, `model_evs`, `run_plot`) and pipeline-level config handling.
     - Most are called against real MRC files on disk (via the synthetic test data described in [Test data](#test-data) below) and assert on the content of the output files or directories.
     - `integration/plot_integration_test.py` additionally requires `Rscript` on `PATH` and is skipped automatically when it is absent.
@@ -57,7 +59,7 @@ tests/
     mrc_unit_test.py                     # unit tests for utils/mrc.py
     paths_unit_test.py                   # unit tests for utils/paths.py
     plot_unit_test.py                    # unit tests for commands/plot/*
-    viewer_unit_test.py                  # unit tests for commands/viewer/utils/*
+    explore_unit_test.py                  # unit tests for commands/explore/utils/*
   integration/
     analyse_integration_test.py          # integration tests for analyse
     config_integration_test.py           # integration tests for pipeline-level config resolution
@@ -273,13 +275,14 @@ Tests for functions in `evaluator.commands.analyse.utils.filtering`, `evaluator.
 | `test_nan_metric_is_flagged_not_passed` | A NaN sphere-fit RMSE metric fails (flagged) rather than passing silently. |
 | `test_threshold_override_flips_result` | Tightening `qc_max_aspect_ratio` flips a previously-passing component to fail. |
 
-#### `TestSaveResultsCSV`
+#### `TestSaveResults`
 | Test | What it checks |
 |---|---|
-| `test_file_created` | The output CSV file is created on disk. |
-| `test_row_count_matches` | The CSV contains one row per input record. |
-| `test_columns_match_records` | Column names match the record dictionary keys. |
-| `test_returns_dataframe` | Return value is a `pandas.DataFrame`. |
+| `test_one_file_per_tomogram` | Results are written as one file per tomogram. |
+| `test_returns_every_row_as_dataframe` | The return value holds every row across tomograms. |
+| `test_dotted_stem_is_kept` | A tomogram stem containing a `.` is kept intact in the file name. |
+| `test_csv_format_writes_a_sidecar_per_file` | CSV output writes a `<stem>.params.toml` sidecar per file. |
+| `test_provenance_records_source_file` | Each row records the file it came from. |
 
 </details>
 <br>
@@ -396,6 +399,12 @@ Tests for `evaluator.utils.config`, `evaluator.commands.config.utils.edit.edit_c
 | `test_invalid_value_aborts_without_writing` | A schema-invalid response raises and leaves the original file byte-for-byte unchanged. |
 | `test_no_candidate_file_left_on_abort` | The `.toml.candidate` scratch file is cleaned up after a validation failure. |
 
+#### `TestOutputCollate`
+| Test | What it checks |
+|---|---|
+| `test_defaults_to_true` | The `collate` output setting defaults to `True`. |
+| `test_shipped_default_config_has_the_key` | The shipped default config file contains the `collate` key. |
+
 #### `TestPlotConfig`
 | Test | What it checks |
 |---|---|
@@ -430,17 +439,6 @@ Tests for utility functions in `evaluator.commands.visualise.utils.display`.
 | `test_output_shape_preserved` | Output shape equals input shape. |
 | `test_percentile_clipping_suppresses_outliers` | A single extreme outlier does not collapse contrast across the rest of the array. |
 
-#### `TestGetValidLabelsFromCSV`
-| Test | What it checks |
-|---|---|
-| `test_returns_correct_label_set` | Returns the correct set of integer labels for a matching filename. |
-| `test_filters_by_filename` | Labels from non-matching filenames are excluded. |
-| `test_returns_none_when_no_match` | Returns `None` when no rows match the given filename. |
-| `test_returns_none_for_missing_columns` | Returns `None` when `tomogram` or `label` column is absent. |
-| `test_returns_none_for_nonexistent_file` | Returns `None` for a path that does not exist. |
-| `test_labels_are_integers` | All returned labels are Python `int` instances. |
-| `test_multiple_rows_same_file` | All labels for a given filename are returned as a set. |
-
 #### `TestAssignLabelColours`
 | Test | What it checks |
 |---|---|
@@ -460,8 +458,27 @@ Tests for utility functions in `evaluator.commands.visualise.utils.display`.
 </details>
 <br>
 
+### `unit/io_unit_test.py`
+Tests for `evaluator.utils.io`.
+
+<details>
+<summary>Test Descriptions</summary>
+
+#### `TestWriteResults`
+| Test | What it checks |
+|---|---|
+| `test_dotted_stem_is_kept_json` | A stem containing a `.` is not truncated when the `.json` suffix is added. |
+| `test_dotted_stem_is_kept_csv` | The same for csv, with the sidecar named `<stem>.params.toml`. |
+| `test_two_csv_files_keep_separate_params` | Two csv results in one directory each read back their own parameters. |
+| `test_none_parameters_are_dropped_for_csv` | `None` values (for example `max_workers`) no longer break TOML encoding. |
+| `test_json_round_trip` | Records and parameters written as JSON read back unchanged. |
+| `test_legacy_shared_params_sidecar_still_read` | A csv with no per-file sidecar falls back to a shared `params.toml`. |
+
+</details>
+<br>
+
 ### `unit/label_unit_test.py`
-Tests for `evaluator.commands.label.utils.geometric_proxies` and `evaluator.commands.label.utils.merge`.
+Tests for `evaluator.commands.label.utils.geometric_proxies`, `evaluator.commands.label.utils.filters`, `evaluator.commands.label.utils.split`, `evaluator.commands.label.utils.merge`, `evaluator.commands.label.utils.reliability` and the `_touchesFace` helper in `evaluator.commands.label.label`.
 
 <details>
 <summary>Test Descriptions</summary>
@@ -486,6 +503,64 @@ Tests for `evaluator.commands.label.utils.geometric_proxies` and `evaluator.comm
 |---|---|
 | `test_voxel_count_preserved` | Merging two labels reassigns all voxels to the first label; total voxel count is unchanged. |
 | `test_group_of_one_is_noop` | A merge group containing a single label leaves the volume unchanged. |
+
+#### `TestSphereFit`
+| Test | What it checks |
+|---|---|
+| `test_fit_recovers_centre_and_radius` | The least-squares fit recovers the centre and radius of a full sphere surface. |
+| `test_fit_locates_shallow_cap` | The fit recovers the radius from a shallow cap. |
+| `test_rmse_zero_on_surface_high_on_sheet` | Fit rmse is near zero on the surface and large on a flat sheet. |
+
+#### `TestEstimateShellFraction`
+| Test | What it checks |
+|---|---|
+| `test_sphere_surface_near_one` | Points on a sphere surface give a shell fraction > 0.9. |
+| `test_solid_ball_low` | Points filling a solid ball give a shell fraction < 0.6. |
+| `test_empty_points_returns_zero` | An empty point array returns 0.0 without raising. |
+
+#### `TestSphereOvershoot`
+| Test | What it checks |
+|---|---|
+| `test_inside_volume_is_zero` | A sphere wholly inside the volume has zero overshoot. |
+| `test_flush_with_face_is_zero_and_cut_sphere_positive` | A sphere flush with a lateral face is zero; one centred on the face is 0.5 of its diameter. |
+| `test_z_faces_ignored` | Poking beyond a z face is not counted. |
+
+#### `TestFindNestedDuplicates`
+| Test | What it checks |
+|---|---|
+| `test_concentric_keeps_larger_component` | An off-centre nested sphere is dropped, keeping the larger component. |
+| `test_separate_spheres_kept_and_disabled_when_zero` | Distant spheres are kept, and `centre_frac = 0` disables the rule. |
+| `test_overlap_pruning` | Heavily overlapping equal spheres are pruned, merely touching ones are not, and `max_overlap = 1` disables the rule. |
+| `test_concentric_multilamellar_pair_kept` | A concentric pair with clearly different radii is kept; a same-radius repeat is dropped. |
+
+#### `TestOverlapFraction`
+| Test | What it checks |
+|---|---|
+| `test_limits` | Disjoint spheres give 0, a contained sphere gives 1, and a known partial overlap matches the lens formula. |
+
+#### `TestTouchesFace`
+| Test | What it checks |
+|---|---|
+| `test_touching_and_interior` | Bounding boxes within the margin of any face (z included) touch; interior ones do not. |
+
+#### `TestClassifyReliability`
+| Test | What it checks |
+|---|---|
+| `test_tier_counts_failed_criteria` | No failed criterion is `ok`, one is `borderline` with its reason, two or more is `weak`. |
+| `test_rmse_allowance_scales_with_radius_and_support_has_an_upper_bound` | The same rmse passes on a large vesicle and fails on a small one, and support above the upper bound fails. |
+| `test_unknown_support_is_not_a_failure` | A missing support value (no voxel size) does not count as a failure. |
+
+#### `TestScoreComponents`
+| Test | What it checks |
+|---|---|
+| `test_full_shell_ok_and_cap_flagged` | A full hollow sphere shell is `ok` with the right diameter; a small cap of another sphere is flagged for coverage. |
+| `test_table_written_with_all_columns` | The CSV is written with every column and one row per component. |
+
+#### `TestSplitComponents`
+| Test | What it checks |
+|---|---|
+| `test_peels_sphere_off_flat_sheet` | A hollow sphere shell on a flat sheet is peeled into its own piece with the fitted centre and radius close to truth, and the remainder is removed by default. |
+| `test_no_sphere_leaves_component_untouched` | A flat sheet with no sphere-like piece is left unchanged and nothing is reported as split. |
 
 </details>
 <br>
@@ -544,6 +619,35 @@ Tests for `evaluator.commands.model.utils.least_squares_fit` and `evaluator.comm
 | `test_vesicle_entirely_outside_volume_is_skipped` | A centre far outside the volume bounds is skipped, leaving an all-zero volume. |
 | `test_non_finite_centre_is_skipped_not_raised` | A NaN centre coordinate is skipped rather than raising. |
 | `test_rotated_ellipsoid_bounding_box_not_clipped` | An arbitrarily-rotated ellipsoid's bounding box is sized correctly so its rasterised voxel count matches the analytic volume within 10%. |
+
+</details>
+<br>
+
+### `unit/export_unit_test.py`
+Tests for `evaluator.commands.visualise.utils.export`. Only the sidecar `model` field rows are listed here.
+
+<details>
+<summary>Test Descriptions</summary>
+
+#### `TestSidecarModel`
+| Test | What it checks |
+|---|---|
+| `test_sidecar_without_model_loads_with_none` | A sidecar with no `model` field loads with `model=None`. |
+| `test_old_sidecar_json_without_model_still_validates` | A sidecar written before the `model` field existed still validates. |
+
+</details>
+<br>
+
+### `unit/gui_unit_test.py`
+Tests for `evaluator.commands.visualise.gui`. Only the directory-source row is listed here.
+
+<details>
+<summary>Test Descriptions</summary>
+
+#### `TestSources`
+| Test | What it checks |
+|---|---|
+| `test_lists_tomograms_from_a_directory_of_per_tomogram_files` | `list_sources` lists one tomogram per per-tomogram analyse file in a directory. |
 
 </details>
 <br>
@@ -614,13 +718,16 @@ Tests for `evaluator.utils.paths` — output directory creation and unique file 
 
 | Test | What it checks |
 |---|---|
-| `test_analyse_base_name` | No conflict → `evaluator-analyse_results.csv`. |
-| `test_analyse_increments_on_conflict` | First conflict → `-1` suffix. |
-| `test_analyse_increments_through_multiple_conflicts` | Second conflict → `-2` suffix. |
 | `test_label_constructs_correct_name` | `<stem>_overlay-<style>.<fmt>` naming for the `label` command. |
 | `test_label_increments_on_conflict` | Conflict appends `-1` to the label output filename. |
 | `test_visualise_constructs_correct_name` | `<stem>_<vis_out>.<fmt>` naming for the `visualise` command. |
 | `test_visualise_isoview_name` | Correct name for isometric view output. |
+
+#### `TestUniquePath`
+| Test | What it checks |
+|---|---|
+| `test_free_name_is_returned_as_is` | A free `<stem><suffix>` path is returned unchanged. |
+| `test_counter_is_inserted_before_a_compound_suffix` | The `-N` counter goes before a compound suffix such as `.mrc.gz`. |
 
 </details>
 <br>
@@ -650,6 +757,12 @@ Tests for `evaluator.commands.plot.plot.run_plot`, `evaluator.commands.plot.util
 | `test_multiple_groups_adds_compare` | Multiple distinct `group` values in multi-run mode adds `'compare'`. |
 | `test_single_run_mode_never_adds_compare` | `'compare'` is never available when `multi_run=False`, regardless of group values. |
 
+#### `TestPlotUtilsData`
+| Test | What it checks |
+|---|---|
+| `test_load_analyse_accepts_a_directory_of_per_tomogram_files` | `load_analyse` reads a directory of per-tomogram files, one stem per file. |
+| `test_load_model_accepts_a_directory_and_adds_size_column` | `load_model` reads a directory and adds the size column (2 × radius). |
+
 #### `TestPlotUtilsDispatch`
 | Test | What it checks |
 |---|---|
@@ -676,8 +789,82 @@ Tests for `evaluator.commands.plot.plot.run_plot`, `evaluator.commands.plot.util
 </details>
 <br>
 
-### `unit/viewer_unit_test.py`
-Tests for `evaluator.commands.viewer.utils.*`.
+### `unit/render_unit_test.py`
+Tests for `evaluator.commands.visualise.utils.render`. Only the rows added for the model diameter work are listed here.
+
+<details>
+<summary>Test Descriptions</summary>
+
+#### `TestLoadComponents`
+| Test | What it checks |
+|---|---|
+| `test_non_finite_diameter_is_skipped` | A component with a non-finite diameter gets no circle; `load_components` returns `[]`. |
+
+#### `TestReadTable`
+| Test | What it checks |
+|---|---|
+| `test_model_adds_fitted_diameter_and_masks_unreliable_fits` | `model_diameter_nm` is 2 × radius for reliable fits and NaN for unreliable ones. |
+| `test_model_without_rows_for_the_tomogram_raises` | A model file with no rows for the tomogram raises `ValueError` (`no model rows`). |
+| `test_directory_reads_only_the_matching_tomogram_file` | With a directory of per-tomogram files, only the matching tomogram's file is read. |
+| `test_missing_stem_in_directory_raises_no_rows` | A directory with no file for the tomogram raises `ValueError` (`no rows`). |
+
+</details>
+<br>
+
+### `unit/results_unit_test.py`
+Tests for `evaluator.utils.results`.
+
+<details>
+<summary>Test Descriptions</summary>
+
+#### `TestNormalise`
+| Test | What it checks |
+|---|---|
+| `test_analyse_gets_stem` | The `stem` column is the tomogram name with known pipeline suffixes removed. |
+| `test_model_gets_label_tomogram_stem_and_diameter` | Model frames gain `label`, `tomogram`, `stem` and `model_diameter_nm` while keeping `label_id` and `source_file`. |
+| `test_missing_key_columns_do_not_raise` | A frame without the key columns is returned unchanged. |
+
+#### `TestLoadResults`
+| Test | What it checks |
+|---|---|
+| `test_directory_concatenates_per_tomogram_files` | A directory of per-tomogram files loads as one frame with a `stem` column. |
+| `test_stem_filter_reads_only_that_file` | With `stem=` only that tomogram's file is opened. |
+| `test_model_frame_is_flattened` | Nested model records load as `reliability.is_reliable` and similar columns. |
+| `test_legacy_combined_csv_keeps_booleans` | A legacy combined analyse CSV loads with boolean columns as booleans. |
+| `test_file_path_read_directly_and_stem_filtered` | A single file is read directly and can be filtered by stem. |
+| `test_per_tomogram_files_win_over_collated_file` | A directory holding both reads the per-tomogram files only. |
+| `test_directory_without_results_raises` | An empty directory raises `FileNotFoundError`. |
+| `test_unknown_stem_gives_empty_frame` | A stem with no file gives an empty frame, not an error. |
+
+#### `TestFindResults`
+| Test | What it checks |
+|---|---|
+| `test_maps_tomogram_stem_to_file` | Per-tomogram files are keyed by tomogram stem, including dotted stems. |
+| `test_newest_format_wins_for_one_stem` | When a stem has both a json and a csv file the newer one is used. |
+| `test_combined_file_maps_every_stem_to_itself` | A legacy combined file maps each stem it holds to itself. |
+| `test_empty_directory` | No results gives an empty mapping. |
+
+#### `TestCollate`
+| Test | What it checks |
+|---|---|
+| `test_writes_every_per_tomogram_row` | The collated file holds every row and records the source files. |
+| `test_none_when_directory_holds_no_per_tomogram_files` | Nothing to collate returns `None`. |
+| `test_rerun_does_not_double_count_its_own_output` | The collated file is never read back as input. |
+| `test_includes_files_from_earlier_runs` | Collation covers the whole directory, not just the latest run. |
+| `test_csv_collation_round_trips_through_load_results` | A collated csv loads back with the same rows. |
+
+#### `TestJoin`
+| Test | What it checks |
+|---|---|
+| `test_join_matches_on_stem_and_label_and_counts_unmatched` | Analyse and model rows join on `(stem, label)` with unmatched counts on each side. |
+| `test_attach_masks_unreliable_and_unmatched` | The fitted diameter is empty for unreliable fits and unmatched rows. |
+| `test_attach_keeps_row_count_with_duplicate_model_rows` | Duplicate model rows do not multiply analyse rows. |
+
+</details>
+<br>
+
+### `unit/explore_unit_test.py`
+Tests for `evaluator.commands.explore.utils.*`.
 
 <details>
 <summary>Test Descriptions</summary>
@@ -695,13 +882,12 @@ Tests for `evaluator.commands.viewer.utils.*`.
 #### `TestJoinAnalyseModel`
 | Test | What it checks |
 |---|---|
-| `test_stem_filter_selects_only_matching_rows` | Only rows whose tomogram/`source_file` stem (minus `_labelled`) matches the requested stem are kept. |
 | `test_outer_merge_on_label` | `analyse.label` joins `model.label_id` correctly. |
 | `test_include_column_added_true` | The join adds an `include` column defaulting to `True`. |
 | `test_include_seeded_from_is_vesicle_like` | When present, an `is_vesicle_like` analyse column seeds the `include` flag instead of defaulting to `True`. |
 | `test_analyse_only` | With no model frame, analyse rows pass through and `label` is in both name sets. |
-| `test_model_only_renames_label_id_to_label` | With no analyse frame, `label_id` is renamed to `label`. |
-| `test_no_match_returns_empty_frame` | A stem matching neither side returns an empty frame. |
+| `test_model_only_has_label_column` | With no analyse frame, the model rows carry a `label` column. |
+| `test_no_frames_returns_empty_frame_with_include` | With no frames, an empty frame with an `include` column is returned. |
 
 #### `TestTheme`
 | Test | What it checks |
@@ -767,6 +953,7 @@ Tests for `evaluator.commands.viewer.utils.*`.
 | `test_scan_counts_labels_when_no_model` | With no model output, `n_vesicles` is counted from the labelled MRC and `n_reliable` is `None`. |
 | `test_scan_denoised_raw_attaches_to_same_stem` | A `raw/<stem>_denoised.mrc` file is attached to the same result set as `labelled/<stem>_labelled.mrc` via the shared canonical stem. |
 | `test_scan_empty_root_returns_nothing` | An empty root yields no result sets. |
+| `test_scan_finds_per_tomogram_analyse_file` | With no collated analyse file, a per-tomogram analyse file is found and its vesicles counted. |
 | `test_midslice_preview_is_uint8_2d` | The mid-slice preview is a 2D `uint8` image in [0, 255]. |
 | `test_midslice_preview_label_mode_normalises_by_max` | Label mode normalises by the max label id rather than a percentile stretch. |
 
@@ -775,7 +962,7 @@ Tests for `evaluator.commands.viewer.utils.*`.
 |---|---|
 | `test_writes_only_included_rows` | Only rows whose label maps to `include=True` are written. |
 | `test_missing_flag_defaults_to_included` | A label absent from the flag dict is treated as included. |
-| `test_output_name_follows_viewer_pattern` | The output filename is `<stem>_filtered.csv` beside the source CSV. |
+| `test_output_name_follows_explore_pattern` | The output filename is `<stem>_filtered.csv` beside the source CSV. |
 | `test_second_export_increments_suffix` | A second export appends a `-1` suffix. |
 
 #### `TestResolveStreamlit`
@@ -785,7 +972,7 @@ Tests for `evaluator.commands.viewer.utils.*`.
 | `test_explicit_path_missing_raises` | An explicit, non-existent path raises `StreamlitNotFoundError`. |
 | `test_falls_back_to_path_lookup` | With no explicit path, resolution falls back to `shutil.which('streamlit')`. |
 | `test_not_on_path_raises` | `streamlit` not found on `PATH` raises `StreamlitNotFoundError`. |
-| `test_app_path_points_at_packaged_entrypoint` | `_app_path()` points at the packaged `app/viewer.py` and it exists. |
+| `test_app_path_points_at_packaged_entrypoint` | `_app_path()` points at the packaged `app/explore.py` and it exists. |
 
 #### `TestResolvePort`
 | Test | What it checks |
@@ -810,6 +997,15 @@ Integration tests for `evaluator.commands.analyse.analyse.analyse`. A module-sco
 | `test_csv_file_exists` | A CSV file is written to disk. |
 | `test_csv_is_readable` | The file is parseable as a CSV. |
 | `test_output_directory_structure` | The CSV is written under `evaluator/analyse/`. |
+
+#### `TestAnalysePerTomogramOutput`
+| Test | What it checks |
+|---|---|
+| `test_per_tomogram_file_matches_collated_rows` | A per-tomogram results file holds the same rows as the collated file. |
+| `test_each_results_file_has_its_own_params_sidecar` | Each per-tomogram file has its own parameters sidecar. |
+| `test_load_results_reads_the_directory_without_the_collated_file` | `load_results` reads the per-tomogram files when the collated file is absent. |
+| `test_no_collation_skips_the_combined_file` | With collation off, no collated file is written. |
+| `test_collation_follows_the_configured_default` | Collation follows the configured default when no flag is given. |
 
 #### `TestAnalyseCSVSchema`
 
@@ -900,6 +1096,7 @@ Integration tests for `label_components` against the full 300 x 682 x 960 synthe
 | `test_output_has_more_than_two_unique_values` | Output contains background + ≥1 labelled components. |
 | `test_n_components_matches_generator` | Exactly 4 components are labelled (matching seed=42, N_EVS=4). |
 | `test_background_is_zero` | Background voxels are labelled 0. |
+| `test_reliability_table_has_one_row_per_label` | The reliability CSV has one row per label in the output MRC, and every tier is `ok`, `borderline` or `weak`. |
 
 #### `TestLabelComponentsNamingConflict`
 | Test | What it checks |
@@ -954,6 +1151,13 @@ Integration tests for `evaluator.commands.model.model.model_evs`.
 |---|---|
 | `test_fitted_mrc_readable` | `model_fitted.mrc` is readable via `readMRCFile`. |
 | `test_fitted_mrc_has_labels` | The set of non-zero label values in the fitted MRC matches the set of `label_id`s in the results. |
+
+#### `TestModelCollation`
+| Test | What it checks |
+|---|---|
+| `test_batch_writes_collated_file_with_every_record` | The collated model file holds every record from the batch. |
+| `test_no_collation_skips_the_combined_file` | With collation off, no collated model file is written. |
+| `test_csv_format_writes_params_sidecar_per_file` | CSV model output writes a params sidecar per file. |
 
 #### `TestModelConfigOverrides`
 
@@ -1066,11 +1270,11 @@ CLI tests using `typer.testing.CliRunner`.
 | `test_existing_config_interactive` | `-i` against an existing config drives stepwise prompting. |
 | `test_pointed_directly_at_file` | Pointing directly at a `.toml` file opens the editor for that exact file. |
 
-#### `TestViewerCLI`
+#### `TestExploreCLI`
 
 | Test | What it checks |
 |---|---|
-| `test_help_exits_zero` | `evaluator viewer --help` exits 0. |
+| `test_help_exits_zero` | `evaluator explore --help` exits 0. |
 | `test_nonexistent_root_exits_nonzero` | A non-existent root argument exits non-zero. |
 | `test_root_must_be_a_directory` | A file passed as the root argument exits non-zero. |
 | `test_defaults_to_cwd_and_dispatches` | With no argument, the command resolves the streamlit binary and dispatches (Streamlit launch mocked). |

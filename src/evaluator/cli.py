@@ -28,7 +28,7 @@ from evaluator.commands.model.cli import evaluatorModel
 from evaluator.commands.plot.cli import evaluatorPlot
 from evaluator.commands.tools.cli import evaluatorTools
 from evaluator.commands.version.cli import evaluatorVersion
-from evaluator.commands.viewer.cli import evaluatorViewer
+from evaluator.commands.explore.cli import evaluatorExplore
 from evaluator.commands.visualise.cli import evaluatorVisualise
 
 # ====================
@@ -62,7 +62,7 @@ evaluator.add_typer(
     evaluatorPlot,
 )
 evaluator.add_typer(
-    evaluatorViewer,
+    evaluatorExplore,
 )
 evaluator.add_typer(
     evaluatorVisualise,

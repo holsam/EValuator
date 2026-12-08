@@ -1,5 +1,5 @@
 '''
-Unit tests for `evaluator viewer`
+Unit tests for `evaluator explore`
 '''
 
 # ====================
@@ -15,15 +15,17 @@ from evaluator.utils.figures import plots as plotsutil
 from evaluator.utils.figures.format import pretty_column
 
 # ====================
-# Import evaluator viewer helpers
+# Import evaluator explore helpers
 # ====================
-from evaluator.commands.viewer.utils import dispatch as dispatchutil
-from evaluator.commands.viewer.utils import gallery as galleryutil
-from evaluator.commands.viewer.utils import mesh as meshutil
-from evaluator.commands.viewer.utils import stems as stemutil
-from evaluator.commands.viewer.utils import theme as themeutil
-from evaluator.commands.viewer.utils.export import export_filtered_csv
-from evaluator.commands.viewer.utils.join import join_analyse_model
+from evaluator.commands.explore.utils import dispatch as dispatchutil
+from evaluator.commands.explore.utils import gallery as galleryutil
+from evaluator.commands.explore.utils import mesh as meshutil
+from evaluator.utils import io as ioutil
+from evaluator.utils import results as resultsutil
+from evaluator.utils import stems as stemutil
+from evaluator.commands.explore.utils import theme as themeutil
+from evaluator.commands.explore.utils.export import export_filtered_csv
+from evaluator.commands.explore.utils.join import join_analyse_model
 
 # ====================
 # Define helpers
@@ -67,7 +69,7 @@ def fake_streamlit(monkeypatch):
     return fake
 
 # ====================
-# Define tests for viewer/utils/format.py
+# Define tests for explore/utils/format.py
 # ====================
 class TestPrettyColumn:
     def test_unit_suffix_becomes_parenthesised(self):
@@ -94,32 +96,26 @@ class TestPrettyColumn:
         assert pretty_column('123_456') == '123 456'
 
 # ====================
-# Define tests for viewer/utils/join.py
+# Define tests for explore/utils/join.py
 # ====================
 class TestJoinAnalyseModel:
     def _analyse(self):
-        return pd.DataFrame({
-            'tomogram': ['t1_labelled.mrc', 't1_labelled.mrc', 't2_labelled.mrc'],
-            'label': [1, 2, 1],
-            'equiv_diameter_nm': [30.0, 40.0, 55.0],
-        })
+        return resultsutil.normalise(pd.DataFrame({
+            'tomogram': ['t1_labelled.mrc', 't1_labelled.mrc'],
+            'label': [1, 2],
+            'equiv_diameter_nm': [30.0, 40.0],
+        }), 'analyse')
 
     def _model(self):
-        return pd.DataFrame({
+        return resultsutil.normalise(pd.DataFrame({
             'source_file': ['t1_labelled.mrc', 't1_labelled.mrc'],
             'label_id': [1, 2],
             'radius': [16.0, 21.0],
-        })
-
-    def test_stem_filter_selects_only_matching_rows(self):
-        '''Only rows whose tomogram/source_file stem (minus `_labelled`) matches are kept'''
-        joined, _, _ = join_analyse_model(self._analyse(), self._model(), 't1')
-        assert len(joined) == 2
-        assert set(joined['label']) == {1, 2}
+        }), 'model')
 
     def test_outer_merge_on_label(self):
-        '''analyse.label joins model.label_id'''
-        joined, analyse_names, model_names = join_analyse_model(self._analyse(), self._model(), 't1')
+        '''analyse.label joins model.label_id on the shared stem'''
+        joined, analyse_names, model_names = join_analyse_model(self._analyse(), self._model())
         row = joined[joined['label'] == 1].iloc[0]
         assert row['equiv_diameter_nm'] == 30.0
         assert row['radius'] == 16.0
@@ -127,33 +123,32 @@ class TestJoinAnalyseModel:
         assert 'radius' in model_names
 
     def test_include_column_added_true(self):
-        joined, _, _ = join_analyse_model(self._analyse(), self._model(), 't1')
+        joined, _, _ = join_analyse_model(self._analyse(), self._model())
         assert joined['include'].all()
 
     def test_include_seeded_from_is_vesicle_like(self):
         analyse = self._analyse()
-        analyse['is_vesicle_like'] = [True, False, True]
-        joined, _, _ = join_analyse_model(analyse, self._model(), 't1')
+        analyse['is_vesicle_like'] = [True, False]
+        joined, _, _ = join_analyse_model(analyse, self._model())
         by_label = dict(zip(joined['label'], joined['include']))
-        assert by_label[1] is True or by_label[1] == True
+        assert by_label[1] == True
         assert by_label[2] == False
 
     def test_analyse_only(self):
-        joined, analyse_names, model_names = join_analyse_model(self._analyse(), None, 't2')
-        assert len(joined) == 1 and joined.iloc[0]['equiv_diameter_nm'] == 55.0
+        joined, analyse_names, model_names = join_analyse_model(self._analyse().iloc[[0]], None)
+        assert len(joined) == 1 and joined.iloc[0]['equiv_diameter_nm'] == 30.0
         assert 'label' in analyse_names and 'label' in model_names
 
-    def test_model_only_renames_label_id_to_label(self):
-        joined, _, model_names = join_analyse_model(None, self._model(), 't1')
-        assert 'label' in joined.columns and 'label_id' not in joined.columns
-        assert set(joined['label']) == {1, 2}
+    def test_model_only_has_label_column(self):
+        joined, _, model_names = join_analyse_model(None, self._model())
+        assert set(joined['label']) == {1, 2} and 'stem' not in joined.columns
 
-    def test_no_match_returns_empty_frame(self):
-        joined, _, _ = join_analyse_model(self._analyse(), self._model(), 'nope')
-        assert joined.empty
+    def test_no_frames_returns_empty_frame_with_include(self):
+        joined, _, _ = join_analyse_model(None, None)
+        assert joined.empty and 'include' in joined.columns
 
 # ====================
-# Define tests for viewer/utils/theme.py
+# Define tests for explore/utils/theme.py
 # ====================
 class TestTheme:
     def test_default_theme_when_unset(self, fake_streamlit):
@@ -192,7 +187,7 @@ class TestTheme:
         assert themeutil.active()['base'] == '#56B4E9'
 
 # ====================
-# Define tests for viewer/utils/plots.py
+# Define tests for explore/utils/plots.py
 # ====================
 class TestPlotHelpers:
     def test_find_col_first_substring_match(self):
@@ -333,7 +328,7 @@ class TestPlotBuilders:
         assert len(marker_traces) >= 2               # one per level
 
 # ====================
-# Define tests for viewer/utils/mesh.py
+# Define tests for explore/utils/mesh.py
 # ====================
 class TestMesh:
     def test_point_cloud_trace_uses_nonzero_voxels(self):
@@ -382,7 +377,7 @@ class TestMesh:
         assert trace.color == meshutil.HIGHLIGHT_COLOR
 
 # ====================
-# Define tests for viewer/utils/stems.py
+# Define tests for utils/stems.py
 # ====================
 class TestCanonicalStem:
     @pytest.mark.parametrize('name, expected', [
@@ -401,7 +396,7 @@ class TestCanonicalStem:
 
 
 # ====================
-# Define tests for viewer/utils/gallery.py
+# Define tests for explore/utils/gallery.py
 # ====================
 class TestGalleryScan:
     def _make_tree(self, root):
@@ -433,6 +428,13 @@ class TestGalleryScan:
         dirs = galleryutil.default_stage_dirs(root)
         results = galleryutil.scan_stage_dirs(dirs)
         assert [r.stem for r in results] == ['t1']
+
+    def test_scan_finds_per_tomogram_analyse_file(self, tmp_path):
+        root = self._make_tree(tmp_path)
+        (root / 'analyse' / 'evaluator-analyse_results.csv').unlink()
+        path = ioutil.write_results([{'tomogram': 't1_labelled.mrc', 'label': 1}], {}, root / 'analyse' / 't1_labelled_analyse_results', 'json').primary_path
+        rs = galleryutil.scan_stage_dirs(galleryutil.default_stage_dirs(root))[0]
+        assert rs.analyse_csv == path and rs.n_vesicles == 1
 
     def test_scan_populates_paths_and_counts(self, tmp_path):
         root = self._make_tree(tmp_path)
@@ -483,7 +485,7 @@ class TestGalleryScan:
         assert img.max() == 255
 
 # ====================
-# Define tests for viewer/utils/export.py
+# Define tests for explore/utils/export.py
 # ====================
 class TestExportFilteredCSV:
     def test_writes_only_included_rows(self, tmp_path):
@@ -500,7 +502,7 @@ class TestExportFilteredCSV:
         out = export_filtered_csv(_demo_joined_df(), {2: False}, src)
         assert set(pd.read_csv(out)['label']) == {1, 3, 4}
 
-    def test_output_name_follows_viewer_pattern(self, tmp_path):
+    def test_output_name_follows_explore_pattern(self, tmp_path):
         src = tmp_path / 'my_results.csv'
         src.write_text('placeholder\n')
         out = export_filtered_csv(_demo_joined_df(), {}, src)
@@ -515,7 +517,7 @@ class TestExportFilteredCSV:
         assert first.name == 'r_filtered.csv' and second.name == 'r_filtered-1.csv'
 
 # ====================
-# Define tests for viewer/utils/dispatch.py
+# Define tests for explore/utils/dispatch.py
 # ====================
 class TestResolveStreamlit:
     def test_explicit_path_that_exists(self, tmp_path):
@@ -538,7 +540,7 @@ class TestResolveStreamlit:
 
     def test_app_path_points_at_packaged_entrypoint(self):
         p = dispatchutil._app_path()
-        assert p.name == 'viewer.py' and p.parent.name == 'app' and p.exists()
+        assert p.name == 'explore.py' and p.parent.name == 'app' and p.exists()
 
 
 class TestResolvePort:
@@ -561,3 +563,12 @@ class TestResolvePort:
         free = s.getsockname()[1]
         s.close()  # closed before probe -> nothing listening
         assert dispatchutil.resolve_port(free) == free
+
+class TestTomoStemGzip:
+    @pytest.mark.parametrize('name, expected', [
+        ('x_labelled.mrc.gz', 'x'),
+        ('x.mrc.gz', 'x'),
+        ('/data/x_labelled.mrc.gz', 'x'),
+    ])
+    def test_tomo_stem_strips_mrc_gz(self, name, expected):
+        assert stemutil.tomo_stem(name) == expected

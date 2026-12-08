@@ -29,19 +29,40 @@ class LogConfig(_Section):
 
 class OutputConfig(_Section):
     '''Global configuration parameters for output files'''
-    format: Literal['csv', 'json'] = 'json'
+    format: Literal['csv', 'json'] = 'csv'
+    collate: bool = Field(True, description='After analyse and model runs, also write the per-tomogram results as one combined <command>_results_all file')
 
 
 class LabelConfig(_Section):
     '''Configuration parameters for `evaluator label` command'''
-    min_arc_coverage: float = Field(0.30, description='Minimum fraction of expected spherical surface a component must cover to be retained', gt=0, le=1)
+    min_arc_coverage: float = Field(0.15, description='Minimum fraction of expected spherical surface a component must cover to be retained', gt=0, le=1)
+    fit_tolerance_nm: float = Field(4.0, description='A voxel is on the shell of a fitted sphere (and part of a RANSAC split piece) if within this distance (nm) of its surface', gt=0)
+    min_shell_fraction: float = Field(0.40, description='Minimum fraction of a component\'s voxels on its fitted sphere shell to be retained (0 disables)', ge=0, le=1)
+    max_fit_rmse_nm: float = Field(3.5, description='A component is kept if its sphere-fit rmse (nm) is at most the larger of this and max_fit_rmse_rel x fitted radius', gt=0)
+    max_fit_rmse_rel: float = Field(0.12, description='Relative sphere-fit rmse allowance (fraction of the fitted radius), so large vesicles with wavy membranes are not penalised', ge=0)
+    min_sphere_extent_ratio: float = Field(0.70, description='Minimum fitted sphere diameter / largest bounding-box extent; a smaller ratio means an elongated object rather than a vesicle (0 = off)', ge=0)
+    max_sphere_extent_ratio: float = Field(1.35, description='Maximum fitted sphere diameter / largest bounding-box extent; a larger ratio means a shallow patch rather than a vesicle (0 = off)', ge=0)
+    max_edge_overshoot: float = Field(0.05, description='Maximum distance (fraction of the fitted diameter) a component\'s fitted sphere may poke beyond a lateral (x or y) volume face; larger means the vesicle is cut by the volume edge (z faces are ignored, >= 1 = off)', ge=0)
+    duplicate_centre_frac: float = Field(0.5, description='Of two fitted spheres with centres closer than this fraction of the sum of their radii, only the larger component is kept (0 = off)', ge=0)
+    edge_fragment_max_diameter_nm: float = Field(60.0, description='A component whose bounding box touches any volume face (z included) and whose fitted diameter is below this is treated as a fragment cut by the volume edge and excluded (0 = off)', ge=0)
+    max_sphere_overlap: float = Field(0.35, description='Of two fitted spheres overlapping by more than this fraction of the smaller sphere\'s volume, only the larger component is kept (>= 1 = off)', ge=0)
+    z_scale: float = Field(1.0, description='Optional oblate fit: stretch z by this factor before fitting spheres, so vesicles flattened along z by the missing wedge fit as spheres (1 = off, plain spheres; about 1.5 for strongly flattened data)', gt=0)
+    reliability_max_rmse_nm: float = Field(3.0, description='Reliability flag: a retained component fails the fit criterion if its sphere-fit rmse (nm) is above the larger of this and reliability_max_rmse_rel x fitted radius', gt=0)
+    reliability_max_rmse_rel: float = Field(0.08, description='Reliability flag: relative sphere-fit rmse allowance (fraction of the fitted radius) for the fit criterion', ge=0)
+    reliability_min_support: float = Field(0.20, description='Reliability flag: a retained component fails the support criterion if its voxel count is below this fraction of what a fully segmented membrane of its fitted area would hold (too sparse)', ge=0)
+    reliability_max_support: float = Field(1.5, description='Reliability flag: a retained component fails the support criterion if its voxel count is above this multiple of a fully segmented membrane of its fitted area (more than a single shell, e.g. a dense blob)', gt=0)
+    reliability_min_arc_coverage: float = Field(0.25, description='Reliability flag: a retained component fails the coverage criterion if its arc coverage of the fitted sphere is below this', ge=0, le=1)
+    split_fused_components: bool = Field(True, description='Peel sphere-like pieces (RANSAC) off large components that are not sphere-like, e.g. a vesicle fused to a membrane sheet')
+    split_keep_remainder: bool = Field(False, description='Keep what is left of a split component after sphere pieces are peeled off (usually the flat sheet)')
+    split_min_voxels: int = Field(100000, description='Only components with at least this many voxels are considered for splitting', ge=1)
     merge_centre_tol_factor: float = Field(0.573, description='Centroids within centre_tol_factor * (r_a + r_b) are merge candidates')
     merge_radius_tol_pct: float = Field(0.30, description='Maximum relative difference between two components\' estimated radii to be merge candidates', gt=0)
-    merge_concentric_radius_pct: float = Field(0.10, description='Radii difference threshold to prevent merging concentric pairs', ge=0)
+    merge_concentric_radius_pct: float = Field(0.20, description='Radii difference threshold to prevent merging concentric pairs', ge=0)
     merge_concentric_centre_frac: float = Field(0.25, description='Threshold to consider components concentric if centroids are closer than this fraction of the smaller radius', ge=0)
     minimum_diameter_nm: float = Field(20, description='Minimum component diameter (nm)')
     maximum_diameter_nm: float = Field(500, description='Maximum component diameter (nm)')
     membrane_thickness_nm: float = Field(2.6, description='Membrane thickness (nm)')
+    compress: bool = Field(True, description='Write the labelled MRC gzip-compressed as <stem>_labelled.mrc.gz')
     max_workers: int | None = Field(None, description='Maximum parallel worker processes for batch input (default: CPU count)')
 
 
@@ -68,7 +89,7 @@ class PlotConfig(_Section):
     '''Configuration parameters for `evaluator plot` command'''
     default_sections: list[Literal['distributions', 'qc', 'scatter', 'correlations', 'concordance', 'reliability', 'agreement', 'compare']] = Field(default_factory=lambda: ['distributions', 'qc', 'scatter', 'correlations'], description='Sections run when --section/--all are not given')
     fill_ratio_flag_threshold: float = Field(0.05, description='closure_fill_ratio below this is flagged in qc plots')
-    theme: Literal['Okabe-Ito', 'Brewer Set2', 'Viridis', 'Grayscale', 'Neon'] = Field('Okabe-Ito', description='Colour theme for figures (same themes as the viewer)')
+    theme: Literal['Okabe-Ito', 'Brewer Set2', 'Viridis', 'Grayscale', 'Neon'] = Field('Okabe-Ito', description='Colour theme for figures (same themes as the explore)')
     bin_width: float = Field(25.0, ge=0, description='Histogram bin width in feature units, anchored at 0 (0 for automatic bins)')
     bin_width_overrides: dict[str, float] = Field(default_factory=lambda: {'aspect_ratio': 0.1, 'eccentricity': 0.05, 'closure_fill_ratio': 0.05, 'sphere_rmse_rel': 0.02, 'membrane_volume': 0.0, 'lumen_volume': 0.0, 'surface_area': 0.0}, description='Per-feature histogram bin widths replacing bin_width (0 for automatic bins)')
     scatter_pairs: list[tuple[str, str]] = Field(default_factory=lambda: [('equiv_diameter_nm', 'lumen_volume'), ('surface_area', 'lumen_volume'), ('aspect_ratio', 'equiv_diameter_nm')], description='(x, y) feature pairs drawn by the scatter section')
@@ -84,6 +105,8 @@ class VisualiseConfig(_Section):
     contour_linewidth: float = Field(..., description='Line width for contour overlays (px)')
     label_fontsize: int = Field(..., description='Font size for component text annotations')
     figure_dpi: int = Field(..., description='Output image resolution (dpi)')
+    diameter_column: str = Field('equiv_diameter_nm', description='Table column drawn as the diameter (an analyse column, or model_diameter_nm with --model)')
+    export_scale: float = Field(3.0, gt=0, description='Export resolution as a multiple of the on-screen figure')
     max_workers: int | None = Field(None, description='Maximum parallel worker processes for batch input (default: CPU count)')
 
 

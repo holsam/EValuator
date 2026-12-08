@@ -186,6 +186,84 @@ class TestVisualiseCLI:
         )
         assert result.exit_code == 0
 
+    def test_overlay_gzipped_labelled_names_output_without_mrc(self, tmp_path):
+        from evaluator.utils import mrc as mrcutil
+        zz, yy, xx = np.indices((20, 40, 40))
+        labelled = (np.sqrt((zz - 10) ** 2 + (yy - 20) ** 2 + (xx - 20) ** 2) <= 8).astype(np.float32)
+        mrcutil.writeMRCFile(np.random.default_rng(0).normal(size=labelled.shape).astype(np.float32), 10.0, tmp_path / "tomo.mrc")
+        mrcutil.writeMRCFile(labelled, 10.0, tmp_path / "lab.mrc.gz", compress=True)
+        csv = tmp_path / "results.csv"
+        csv.write_text("tomogram,label,equiv_diameter_nm,voxel_size_nm,measurement_units\nlab.mrc.gz,1,16.0,1.0,nm\n")
+        result = runner.invoke(
+            evaluator,
+            ["visualise", "overlay", str(tmp_path / "tomo.mrc"), str(tmp_path / "lab.mrc.gz"), "-c", str(csv),
+             "--slice", "10", "-o", str(tmp_path)],
+        )
+        assert result.exit_code == 0
+        names = [p.name for p in (tmp_path / "evaluator" / "visualise").glob("*.png")]
+        assert names and not any(".mrc" in n for n in names)
+
+    def test_overlay_diameters_writes_image(self, tmp_path):
+        zz, yy, xx = np.indices((20, 40, 40))
+        labelled = (np.sqrt((zz - 10) ** 2 + (yy - 20) ** 2 + (xx - 20) ** 2) <= 8).astype(np.float32)
+        for name, data in (("tomo.mrc", np.random.default_rng(0).normal(size=labelled.shape).astype(np.float32)), ("lab.mrc", labelled)):
+            with mrcfile.new(str(tmp_path / name)) as mrc:
+                mrc.set_data(data)
+                mrc.voxel_size = 10.0
+        csv = tmp_path / "results.csv"
+        csv.write_text("tomogram,label,equiv_diameter_nm,voxel_size_nm,measurement_units\nlab.mrc,1,16.0,1.0,nm\n")
+        result = runner.invoke(
+            evaluator,
+            ["visualise", "overlay", str(tmp_path / "tomo.mrc"), str(tmp_path / "lab.mrc"), "-c", str(csv),
+             "--slice", "10", "--diameters", "--diameter-text", "-o", str(tmp_path)],
+        )
+        assert result.exit_code == 0
+        assert list((tmp_path / "evaluator" / "visualise").glob("*.png"))
+
+    def _figure_inputs(self, tmp_path):
+        zz, yy, xx = np.indices((20, 40, 40))
+        labelled = (np.sqrt((zz - 10) ** 2 + (yy - 20) ** 2 + (xx - 20) ** 2) <= 8).astype(np.float32)
+        for name, data in (("tomo.mrc", np.random.default_rng(0).normal(size=labelled.shape).astype(np.float32)), ("lab.mrc", labelled)):
+            with mrcfile.new(str(tmp_path / name)) as mrc:
+                mrc.set_data(data)
+                mrc.voxel_size = 10.0
+        csv = tmp_path / "results.csv"
+        csv.write_text("tomogram,label,equiv_diameter_nm,voxel_size_nm,measurement_units\nlab.mrc,1,16.0,1.0,nm\n")
+        return tmp_path / "tomo.mrc", tmp_path / "lab.mrc", csv
+
+    def test_figure_writes_svg_and_sidecar_then_regenerates(self, tmp_path):
+        tomo, lab, csv = self._figure_inputs(tmp_path)
+        result = runner.invoke(
+            evaluator,
+            ["visualise", "figure", str(tomo), str(lab), "-c", str(csv), "--slice", "10", "-f", "svg", "--segmentation", "--diameters", "-o", str(tmp_path)],
+        )
+        assert result.exit_code == 0
+        out_dir = tmp_path / "evaluator" / "visualise"
+        svg = next(out_dir.glob("*.svg"))
+        sidecar = out_dir / (svg.name + ".json")
+        assert sidecar.exists()
+        svg.unlink()
+        result = runner.invoke(evaluator, ["visualise", "regenerate", str(sidecar)])
+        assert result.exit_code == 0
+        assert svg.exists()
+
+    def test_figure_slice_out_of_range_exits_nonzero(self, tmp_path):
+        tomo, lab, csv = self._figure_inputs(tmp_path)
+        result = runner.invoke(
+            evaluator,
+            ["visualise", "figure", str(tomo), str(lab), "-c", str(csv), "--slice", "99", "-o", str(tmp_path)],
+        )
+        assert result.exit_code != 0
+
+    def test_gui_missing_pyside_reports_install_hint(self, tmp_path, monkeypatch):
+        import sys
+        # a None entry makes import PySide6 raise ModuleNotFoundError, even when other tests already loaded it
+        monkeypatch.setitem(sys.modules, "PySide6", None)
+        self._figure_inputs(tmp_path)
+        result = runner.invoke(evaluator, ["visualise", "gui", "-c", str(tmp_path / "results.csv"), "-o", str(tmp_path)])
+        assert result.exit_code != 0
+        assert "evaluator[gui]" in str(result.exception)
+
 class TestConfigCLI:
     '''Config command CLI tests'''
     # Helper functions
@@ -317,40 +395,81 @@ class TestHelpCLI:
         for _, relPath in _DOC_FILES:
             assert _readDoc(relPath)
 
-class TestViewerCLI:
-    '''Viewer command CLI tests (mocked Streamlit launch)'''
+class TestExploreCLI:
+    '''Explore command CLI tests (mocked Streamlit launch)'''
     def test_help_exits_zero(self):
-        result = runner.invoke(evaluator, ['viewer', '--help'])
+        result = runner.invoke(evaluator, ['explore', '--help'])
         assert result.exit_code == 0
 
     def test_nonexistent_root_exits_nonzero(self, tmp_path):
-        result = runner.invoke(evaluator, ['viewer', str(tmp_path / 'nope')])
+        result = runner.invoke(evaluator, ['explore', str(tmp_path / 'nope')])
         assert result.exit_code != 0
 
     def test_root_must_be_a_directory(self, tmp_path):
         f = tmp_path / 'a_file.txt'
         f.write_text('x')
-        result = runner.invoke(evaluator, ['viewer', str(f)])
+        result = runner.invoke(evaluator, ['explore', str(f)])
         assert result.exit_code != 0
 
     def test_defaults_to_cwd_and_dispatches(self, tmp_path):
-        with patch('evaluator.commands.viewer.viewer.dispatch') as mock_dispatch:
-            result = runner.invoke(evaluator, ['viewer'])
+        with patch('evaluator.commands.explore.explore.dispatch') as mock_dispatch:
+            result = runner.invoke(evaluator, ['explore'])
         assert result.exit_code == 0
         assert mock_dispatch.resolve_streamlit.called
         assert mock_dispatch.dispatch.called
 
     def test_explicit_root_passed_through_to_dispatch(self, tmp_path):
-        with patch('evaluator.commands.viewer.viewer.dispatch') as mock_dispatch:
+        with patch('evaluator.commands.explore.explore.dispatch') as mock_dispatch:
             mock_dispatch.resolve_port.return_value = 0
-            result = runner.invoke(evaluator, ['viewer', str(tmp_path)])
+            result = runner.invoke(evaluator, ['explore', str(tmp_path)])
         assert result.exit_code == 0
         assert mock_dispatch.dispatch.call_args.kwargs['root_dir'] == tmp_path
 
     def test_port_option_forwarded(self, tmp_path):
-        with patch('evaluator.commands.viewer.viewer.dispatch') as mock_dispatch:
+        with patch('evaluator.commands.explore.explore.dispatch') as mock_dispatch:
             mock_dispatch.resolve_port.return_value = 8599
-            result = runner.invoke(evaluator, ['viewer', str(tmp_path), '--port', '8599'])
+            result = runner.invoke(evaluator, ['explore', str(tmp_path), '--port', '8599'])
         assert result.exit_code == 0
         mock_dispatch.resolve_port.assert_called_once_with(8599)
         assert mock_dispatch.dispatch.call_args.kwargs['port'] == 8599
+
+class TestLabelCompressCLI:
+    '''Compressed labelled output (label --compress/--no-compress) and model naming from .mrc.gz input'''
+    @staticmethod
+    def _seg(tmp_path):
+        seg = np.zeros((20, 20, 20), dtype=np.float32)
+        zz, yy, xx = np.indices((20, 20, 20))
+        dist = np.sqrt((zz - 10) ** 2 + (yy - 10) ** 2 + (xx - 10) ** 2)
+        seg[(dist >= 3) & (dist <= 7)] = 1.0
+        path = tmp_path / "small_seg.mrc"
+        with mrcfile.new(str(path)) as mrc:
+            mrc.set_data(seg)
+            mrc.voxel_size = 5.36
+        return path
+    def test_default_writes_gzip_labelled(self, tmp_path):
+        result = runner.invoke(evaluator, ["label", str(self._seg(tmp_path)), "-o", str(tmp_path)])
+        assert result.exit_code == 0
+        out = tmp_path / "evaluator" / "label" / "small_seg_labelled.mrc.gz"
+        assert out.exists()
+        with mrcfile.open(str(out), permissive=True) as mrc:
+            assert mrc.header.mode == 6
+    def test_no_compress_writes_plain_mrc(self, tmp_path):
+        result = runner.invoke(evaluator, ["label", str(self._seg(tmp_path)), "-o", str(tmp_path), "--no-compress"])
+        assert result.exit_code == 0
+        out = tmp_path / "evaluator" / "label" / "small_seg_labelled.mrc"
+        assert out.exists()
+        assert not (tmp_path / "evaluator" / "label" / "small_seg_labelled.mrc.gz").exists()
+    def test_model_on_gzip_input_names_outputs_without_mrc(self, labelled_path, tmp_path):
+        from evaluator.utils.mrc import readMRCFile, writeMRCFile
+        data, vox = readMRCFile(labelled_path)
+        gz = tmp_path / "gz_labelled.mrc.gz"
+        writeMRCFile(data, vox, gz, compress=True)
+        from evaluator.utils import config as confutil
+        config_path = tmp_path / "out" / "evaluator" / "config.toml"
+        confutil.create_default_config(config_path)
+        config_path.write_text(config_path.read_text().replace('format = "csv"', 'format = "json"'))
+        result = runner.invoke(evaluator, ["model", str(gz), "-o", str(tmp_path / "out")])
+        assert result.exit_code == 0
+        model_dir = tmp_path / "out" / "evaluator" / "model"
+        assert (model_dir / "gz_labelled_model_fitted.mrc").exists()
+        assert (model_dir / "gz_labelled_model_results.json").exists()

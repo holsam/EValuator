@@ -1,15 +1,18 @@
 # EValuator - visualise
 
 ## Overview
-The `visualise` command generates visual outputs from MRC data. It has three subcommands, each serving a distinct purpose:
+The `visualise` command generates visual outputs from MRC data. It has six subcommands, each serving a distinct purpose:
 
 | Subcommand | Input | Output |
 |---|---|---|
 | [`movie`](#movie) | Any MRC file (tomogram or segmentation mask) | Z-stack movie (`.mp4` or `.gif`) |
 | [`isoview`](#isoview) | Binary segmentation mask MRC | Isometric 3D surface render (`.png`) |
-| [`overlay`](#overlay) | Tomogram MRC + labelled MRC + analyse CSV | Colour-coded EV overlay image |
+| [`overlay`](#overlay) | Tomogram MRC + labelled MRC + analyse CSV | Colour-coded EV overlay image, optionally with measured diameters |
+| [`figure`](#figure) | Tomogram MRC + labelled MRC + analyse CSV | One slice as a static figure (`.png`, `.svg` or `.pdf`) with a sidecar JSON |
+| [`regenerate`](#regenerate) | Figure sidecar JSON | The figure drawn again |
+| [`gui`](#gui) | Tomogram MRC + labelled MRC + analyse CSV | Interactive diameter check with figure export |
 
-`movie` and `isoview` are standalone tools for quick data inspection and can be used independently at any point. `overlay` is the final step of the EValuator workflow, intended for visual validation of the `analyse` pipeline results.
+`movie` and `isoview` are standalone tools for quick data inspection and can be used independently at any point. `overlay`, `figure` and `gui` are the final step of the EValuator workflow, intended for visual validation of the `analyse` pipeline results.
 
 
 ## `movie`
@@ -144,6 +147,15 @@ Options:
                               [default: 9; ≥0]
   --export-mp4                Export a Z-stack MP4 (or GIF fallback) of the
                               overlay alongside the static image.
+  --diameters                 Draw each EV's measured diameter as a circle at
+                              its centroid, labelled with its component ID.
+  --diameter-text             Add the diameter value to each circle label.
+                              Only used with --diameters.
+  --diameter-column TEXT      Table column drawn as the diameter (an analyse
+                              column, or model_diameter_nm with --model).
+                              [default: diameter_column in [visualise]]
+  --model PATH                Model results: a results file or the model output
+                              directory. Adds model_diameter_nm (see --model).
   -h, --help                  Show this message and exit.
 ```
 
@@ -153,7 +165,8 @@ Options:
 
 - **`TOMOGRAM`**: the original greyscale cryo-ET tomogram (`.mrc`), used as the background image in all panels.
 - **`LABELLED`**: the labelled component MRC produced by `evaluator label`. This must have the same shape as the tomogram.
-- **`--csv`**: the `evaluator-analyse_results.csv` file produced by `evaluator analyse`. The CSV is used to determine which connected components should be rendered as EVs. Only components whose `tomogram` field matches the labelled MRC filename and whose `label` value is present in the CSV are overlaid.
+- **`--csv`**: analyse results, either a single results file (for example the combined `analyse_results_all.csv`) or the `evaluator/analyse/` directory of per-tomogram files. The results determine which connected components are rendered as EVs. Only components whose `tomogram` field matches the labelled MRC filename and whose `label` value is present in the results are overlaid.
+- **`--model`** (optional): model results, either a results file or the `evaluator/model/` directory. The fitted diameter for each component is added to the table as `model_diameter_nm` (twice the fitted radius; empty where the fit is not reliable). Draw it with `--diameter-column model_diameter_nm`; components without a value get no circle. Analyse and model rows are matched on the tomogram stem and the component label.
 
 The tomogram and labelled MRC files must have identical dimensions. If they do not, `overlay` will exit with an error.
 
@@ -179,9 +192,35 @@ Controls how many Z-slices appear in the tiled panel. Slices are selected by `nu
 
 Renders a single Z-slice at the given index instead of the tiled panel. The index must be within the valid Z range of the tomogram (`0` to `n_z - 1`). If the index is out of range, `overlay` exits with an error.
 
+#### `--diameters`
+
+Draws, for each EV, the cross-section of a sphere of the measured diameter, centred on the component centroid. The centroid is read from the `centroid_z_vox`, `centroid_y_vox` and `centroid_x_vox` columns of the analyse table. An older analyse table without these columns falls back to the mean position of each component's voxels in the labelled MRC.
+
+On each slice the circle radius is `sqrt(R² - dz²)`, where `R` is the sphere radius and `dz` is the distance of the slice from the centroid along z. Nothing is drawn once the slice is outside the sphere, so no full-size circle floats over slices where the vesicle is not visible.
+
+Each circle carries a `+` at the centroid and the component ID (the `label` column), so a suspicious circle can be traced to its row. Components whose `is_vesicle_like` value is `False` are drawn dashed. A fragmented or open vesicle has a centroid that drifts from its true centre, so a circle that does not sit on its vesicle marks a dubious component. With `--diameters`, component numbers from the segmentation layer are dropped so each ID appears once.
+
+#### `--diameter-text`
+
+Adds the diameter and its unit to each circle label, for example `3: 80 nm`.
+
+#### `--diameter-column`
+
+The table column used for the circle size. Its default is `diameter_column` in the `[visualise]` config section, `equiv_diameter_nm`. The analyse table also holds `xy_diameter_nm`, which can be drawn for comparison. Values are converted with the voxel size when the table's `measurement_units` is `nm`; a table in voxels is drawn as it is.
+
 #### `--export-mp4`
 
 When supplied, renders an additional Z-stack movie of the overlay (saved as `.mp4` if FFMpeg is available, otherwise `.gif`). The movie scrolls through all XY slices with the EV overlay applied.
+
+#### `--model`
+
+Draws fitted diameters from model results instead of analyse diameters. Example:
+
+```sh
+evaluator visualise overlay tomo.mrc evaluator/label/tomo_labelled.mrc.gz \
+    -c evaluator/analyse --model evaluator/model \
+    --diameters --diameter-column model_diameter_nm
+```
 
 ### Output
 
@@ -213,6 +252,145 @@ Default image settings are as follows:
 - Overlay fill opacity: 0.35
 - Outline (contour) line width: 1.0
 - Label font size: 6
+
+Z labels, component labels and circle line widths all use the same `label_fontsize` and `contour_linewidth` values, in every output.
+
+---
+
+## `figure`
+
+### Overview
+
+Exports one Z-slice as a static figure. The figure is drawn offscreen at `export_scale` times the tomogram's width in pixels (default 3), with no title or legend. The figure is a fixed 6 inches wide, so font sizes and line widths in points match across tomograms of any size.
+
+`svg` and `pdf` keep circles, contours and text as vector graphics. The tomogram slice and the filled segmentation layer are raster images. Text in `svg` stays editable text, and `pdf` embeds TrueType fonts.
+
+### Usage
+
+```
+Usage: evaluator visualise figure [OPTIONS] TOMOGRAM LABELLED
+
+Arguments:
+  TOMOGRAM  Path to unsegmented tomogram MRC.  [required]
+  LABELLED  Path to labelled component MRC (output of label).  [required]
+
+Options:
+  -c, --csv PATH              Path to EValuator analyse results: a results file
+                              or the analyse output directory.  [required]
+  --slice INTEGER             Z-slice to export.  [required; ≥0]
+  -o, --out-dir PATH          Path to output directory. Results will be written
+                              under '.../evaluator/visualise/'.  [default: .]
+  -f, --out-format [png|svg|pdf]
+                              File format. svg and pdf keep the overlays as
+                              vector graphics.  [default: pdf]
+  --segmentation              Draw the labelled segmentation.
+  --diameters                 Draw each EV's measured diameter as a circle at
+                              its centroid.
+  --diameter-text             Add the diameter value to each circle label.
+                              Only used with --diameters.
+  --scale-bar / --no-scale-bar
+                              Draw a scale bar in nm.  [default: scale-bar]
+  --export-scale FLOAT        Export resolution as a multiple of the on-screen
+                              figure.  [default: 3.0]
+  -s, --style [both|filled|outlined]
+                              Segmentation overlay style.
+  --model PATH                Model results: a results file or the model output
+                              directory. Adds model_diameter_nm (see --model).
+  --diameter-column TEXT      Table column drawn as the diameter (an analyse
+                              column, or model_diameter_nm with --model).
+  -h, --help                  Show this message and exit.
+```
+
+With no layer options, `figure` exports the raw tomogram slice alone. `--segmentation` adds the segmentation and `--diameters` adds the diameter circles. The diameter options behave as they do for [`overlay`](#diameters).
+
+### Scale bar
+
+The scale bar is computed from the voxel size in the MRC header. Its length is the longest 1, 2 or 5 times a power of ten (for example 50 nm or 100 nm) that fits within a fifth of the image width. It is drawn at the bottom left. If the header has no voxel size, the bar is skipped with a warning.
+
+### Output
+
+```sh
+# Output naming convention
+{tomogram filename stem}_figure-z{slice}.{png|svg|pdf}
+{tomogram filename stem}_figure-z{slice}.{png|svg|pdf}.json
+
+# Example
+Figure saved to: .../evaluator/visualise/tomo_denoised_1_figure-z150.pdf
+Sidecar saved to: .../evaluator/visualise/tomo_denoised_1_figure-z150.pdf.json
+```
+
+If a file with this name already exists, a numeric suffix is appended.
+
+The sidecar JSON records the absolute paths of the tomogram, labelled MRC, CSV and (if given) model results, the slice, the active layers, every `[visualise]` setting in force and the EValuator version. Use [`regenerate`](#regenerate) to draw the figure again. Keep the input files in place, or edit the paths in the sidecar if they move.
+
+---
+
+## `regenerate`
+
+### Overview
+
+Draws a figure again from its sidecar JSON, using the settings recorded in the sidecar rather than the current `config.toml`.
+
+### Usage
+
+```
+Usage: evaluator visualise regenerate [OPTIONS] SIDECAR
+
+Arguments:
+  SIDECAR  Path to a figure sidecar JSON written by figure or the GUI.  [required]
+
+Options:
+  -o, --out-dir PATH  Directory to write the figure to. Default: next to the
+                      sidecar, replacing the figure.
+  -h, --help          Show this message and exit.
+```
+
+---
+
+## `gui`
+
+### Overview
+
+Opens an interactive window for checking each measured diameter by eye against the vesicle it came from. It needs the `gui` extra, for example `uv tool install '.[gui]'`.
+
+### Usage
+
+```
+Usage: evaluator visualise gui [OPTIONS]
+
+Options:
+  --labelled-dir DIRECTORY    Directory holding labelled tomograms (output of
+                              label). Optional: can be chosen in the window.
+  --tomogram-dir DIRECTORY    Directory holding unlabelled tomograms. Optional:
+                              can be chosen in the window.
+  -c, --csv PATH              Analyse results: a results file or the analyse
+                              output directory. Optional: can be chosen in the
+                              window.
+  -o, --out-dir DIRECTORY     Exported figures are written under
+                              '.../evaluator/visualise/'.  [default: .]
+  --export-scale FLOAT        Export resolution as a multiple of the on-screen
+                              figure.  [default: 3.0]
+  -s, --style [both|filled|outlined]
+                              Segmentation overlay style.
+  --diameter-column TEXT      Table column drawn as the diameter (an analyse
+                              column, or model_diameter_nm with --model).
+  -h, --help                  Show this message and exit.
+```
+
+### Controls
+
+| Control | Action |
+|---|---|
+| Layer presets, keys `1` to `4` | Raw tomogram; + segmentation; + segmentation + diameters; Raw + diameters |
+| Diameter values | Add the diameter to each circle label |
+| Scale bar | Show the nm scale bar |
+| Mouse wheel, `Up`/`Right`, `Down`/`Left` | Next or previous slice |
+| `Ctrl` or `Cmd` + wheel | Zoom |
+| Right-drag | Pan |
+| `F` | Fit the whole slice in view |
+| `E` | Export the slice as shown, in the chosen format, with its sidecar |
+
+Exports are written under `evaluator/visualise/` with the naming convention of [`figure`](#figure).
 
 <br>
 
