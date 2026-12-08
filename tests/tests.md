@@ -478,7 +478,7 @@ Tests for `evaluator.utils.io`.
 <br>
 
 ### `unit/label_unit_test.py`
-Tests for `evaluator.commands.label.utils.geometric_proxies` and `evaluator.commands.label.utils.merge`.
+Tests for `evaluator.commands.label.utils.geometric_proxies`, `evaluator.commands.label.utils.filters`, `evaluator.commands.label.utils.split`, `evaluator.commands.label.utils.merge`, `evaluator.commands.label.utils.reliability` and the `_touchesFace` helper in `evaluator.commands.label.label`.
 
 <details>
 <summary>Test Descriptions</summary>
@@ -503,6 +503,64 @@ Tests for `evaluator.commands.label.utils.geometric_proxies` and `evaluator.comm
 |---|---|
 | `test_voxel_count_preserved` | Merging two labels reassigns all voxels to the first label; total voxel count is unchanged. |
 | `test_group_of_one_is_noop` | A merge group containing a single label leaves the volume unchanged. |
+
+#### `TestSphereFit`
+| Test | What it checks |
+|---|---|
+| `test_fit_recovers_centre_and_radius` | The least-squares fit recovers the centre and radius of a full sphere surface. |
+| `test_fit_locates_shallow_cap` | The fit recovers the radius from a shallow cap. |
+| `test_rmse_zero_on_surface_high_on_sheet` | Fit rmse is near zero on the surface and large on a flat sheet. |
+
+#### `TestEstimateShellFraction`
+| Test | What it checks |
+|---|---|
+| `test_sphere_surface_near_one` | Points on a sphere surface give a shell fraction > 0.9. |
+| `test_solid_ball_low` | Points filling a solid ball give a shell fraction < 0.6. |
+| `test_empty_points_returns_zero` | An empty point array returns 0.0 without raising. |
+
+#### `TestSphereOvershoot`
+| Test | What it checks |
+|---|---|
+| `test_inside_volume_is_zero` | A sphere wholly inside the volume has zero overshoot. |
+| `test_flush_with_face_is_zero_and_cut_sphere_positive` | A sphere flush with a lateral face is zero; one centred on the face is 0.5 of its diameter. |
+| `test_z_faces_ignored` | Poking beyond a z face is not counted. |
+
+#### `TestFindNestedDuplicates`
+| Test | What it checks |
+|---|---|
+| `test_concentric_keeps_larger_component` | An off-centre nested sphere is dropped, keeping the larger component. |
+| `test_separate_spheres_kept_and_disabled_when_zero` | Distant spheres are kept, and `centre_frac = 0` disables the rule. |
+| `test_overlap_pruning` | Heavily overlapping equal spheres are pruned, merely touching ones are not, and `max_overlap = 1` disables the rule. |
+| `test_concentric_multilamellar_pair_kept` | A concentric pair with clearly different radii is kept; a same-radius repeat is dropped. |
+
+#### `TestOverlapFraction`
+| Test | What it checks |
+|---|---|
+| `test_limits` | Disjoint spheres give 0, a contained sphere gives 1, and a known partial overlap matches the lens formula. |
+
+#### `TestTouchesFace`
+| Test | What it checks |
+|---|---|
+| `test_touching_and_interior` | Bounding boxes within the margin of any face (z included) touch; interior ones do not. |
+
+#### `TestClassifyReliability`
+| Test | What it checks |
+|---|---|
+| `test_tier_counts_failed_criteria` | No failed criterion is `ok`, one is `borderline` with its reason, two or more is `weak`. |
+| `test_rmse_allowance_scales_with_radius_and_support_has_an_upper_bound` | The same rmse passes on a large vesicle and fails on a small one, and support above the upper bound fails. |
+| `test_unknown_support_is_not_a_failure` | A missing support value (no voxel size) does not count as a failure. |
+
+#### `TestScoreComponents`
+| Test | What it checks |
+|---|---|
+| `test_full_shell_ok_and_cap_flagged` | A full hollow sphere shell is `ok` with the right diameter; a small cap of another sphere is flagged for coverage. |
+| `test_table_written_with_all_columns` | The CSV is written with every column and one row per component. |
+
+#### `TestSplitComponents`
+| Test | What it checks |
+|---|---|
+| `test_peels_sphere_off_flat_sheet` | A hollow sphere shell on a flat sheet is peeled into its own piece with the fitted centre and radius close to truth, and the remainder is removed by default. |
+| `test_no_sphere_leaves_component_untouched` | A flat sheet with no sphere-like piece is left unchanged and nothing is reported as split. |
 
 </details>
 <br>
@@ -1038,6 +1096,7 @@ Integration tests for `label_components` against the full 300 x 682 x 960 synthe
 | `test_output_has_more_than_two_unique_values` | Output contains background + ≥1 labelled components. |
 | `test_n_components_matches_generator` | Exactly 4 components are labelled (matching seed=42, N_EVS=4). |
 | `test_background_is_zero` | Background voxels are labelled 0. |
+| `test_reliability_table_has_one_row_per_label` | The reliability CSV has one row per label in the output MRC, and every tier is `ok`, `borderline` or `weak`. |
 
 #### `TestLabelComponentsNamingConflict`
 | Test | What it checks |

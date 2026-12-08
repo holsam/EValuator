@@ -1,5 +1,5 @@
 # -- Import external dependencies ------
-import mrcfile, numpy as np, pytest
+import csv, mrcfile, numpy as np, pytest
 from pathlib import Path
 
 # -- Import internal dependencies ------
@@ -60,6 +60,13 @@ class TestLabelComponentsLabels:
         out_file = next(out_dir.glob("*.mrc*"))
         data, _ = readMRCFile(out_file)
         assert int(data.max()) == N_EVS
+    def test_reliability_table_has_one_row_per_label(self, seg_path, tmp_path):
+        label_components(seg_path, tmp_path)
+        out_dir = tmp_path / "evaluator" / "label"
+        data, _ = readMRCFile(next(out_dir.glob("*.mrc*")))
+        rows = list(csv.DictReader(open(next(out_dir.glob("*_reliability.csv")))))
+        assert len(rows) == int(data.max())
+        assert {row["tier"] for row in rows} <= {"ok", "borderline", "weak"}
     def test_background_is_zero(self, seg_path, tmp_path):
         label_components(seg_path, tmp_path)
         out_dir = tmp_path / "evaluator" / "label"

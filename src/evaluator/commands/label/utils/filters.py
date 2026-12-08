@@ -46,3 +46,16 @@ def filterComponentsBySize(
             lg.debug(f"label | Component {component.label} | Extent {component.extent} outside filter (e<0.01) — excluding.")
             filtered[filtered == component.label] = 0
     return filtered
+
+
+# =========================
+# DEFINE FUNCTION: sphereOvershoot
+# =========================
+def sphereOvershoot(centre: numpy.ndarray, radius: float, volume_shape: tuple[int, ...]) -> float:
+    '''
+    Largest distance by which a fitted sphere pokes beyond a lateral (y or x) volume face, as a fraction of its diameter
+    '''
+    shape = numpy.array(volume_shape[1:], dtype=float)
+    lateral = numpy.asarray(centre)[1:]
+    beyond = numpy.maximum(radius - lateral, radius - (shape - 1 - lateral))
+    return float(max(beyond.max(), 0.0) / (2 * radius)) if radius > 0 else 0.0
