@@ -1,5 +1,5 @@
 '''
-Unit tests for `evaluator viewer`
+Unit tests for `evaluator explore`
 '''
 
 # ====================
@@ -15,17 +15,17 @@ from evaluator.utils.figures import plots as plotsutil
 from evaluator.utils.figures.format import pretty_column
 
 # ====================
-# Import evaluator viewer helpers
+# Import evaluator explore helpers
 # ====================
-from evaluator.commands.viewer.utils import dispatch as dispatchutil
-from evaluator.commands.viewer.utils import gallery as galleryutil
-from evaluator.commands.viewer.utils import mesh as meshutil
+from evaluator.commands.explore.utils import dispatch as dispatchutil
+from evaluator.commands.explore.utils import gallery as galleryutil
+from evaluator.commands.explore.utils import mesh as meshutil
 from evaluator.utils import io as ioutil
 from evaluator.utils import results as resultsutil
 from evaluator.utils import stems as stemutil
-from evaluator.commands.viewer.utils import theme as themeutil
-from evaluator.commands.viewer.utils.export import export_filtered_csv
-from evaluator.commands.viewer.utils.join import join_analyse_model
+from evaluator.commands.explore.utils import theme as themeutil
+from evaluator.commands.explore.utils.export import export_filtered_csv
+from evaluator.commands.explore.utils.join import join_analyse_model
 
 # ====================
 # Define helpers
@@ -69,7 +69,7 @@ def fake_streamlit(monkeypatch):
     return fake
 
 # ====================
-# Define tests for viewer/utils/format.py
+# Define tests for explore/utils/format.py
 # ====================
 class TestPrettyColumn:
     def test_unit_suffix_becomes_parenthesised(self):
@@ -96,7 +96,7 @@ class TestPrettyColumn:
         assert pretty_column('123_456') == '123 456'
 
 # ====================
-# Define tests for viewer/utils/join.py
+# Define tests for explore/utils/join.py
 # ====================
 class TestJoinAnalyseModel:
     def _analyse(self):
@@ -148,7 +148,7 @@ class TestJoinAnalyseModel:
         assert joined.empty and 'include' in joined.columns
 
 # ====================
-# Define tests for viewer/utils/theme.py
+# Define tests for explore/utils/theme.py
 # ====================
 class TestTheme:
     def test_default_theme_when_unset(self, fake_streamlit):
@@ -187,7 +187,7 @@ class TestTheme:
         assert themeutil.active()['base'] == '#56B4E9'
 
 # ====================
-# Define tests for viewer/utils/plots.py
+# Define tests for explore/utils/plots.py
 # ====================
 class TestPlotHelpers:
     def test_find_col_first_substring_match(self):
@@ -328,7 +328,7 @@ class TestPlotBuilders:
         assert len(marker_traces) >= 2               # one per level
 
 # ====================
-# Define tests for viewer/utils/mesh.py
+# Define tests for explore/utils/mesh.py
 # ====================
 class TestMesh:
     def test_point_cloud_trace_uses_nonzero_voxels(self):
@@ -396,7 +396,7 @@ class TestCanonicalStem:
 
 
 # ====================
-# Define tests for viewer/utils/gallery.py
+# Define tests for explore/utils/gallery.py
 # ====================
 class TestGalleryScan:
     def _make_tree(self, root):
@@ -485,7 +485,7 @@ class TestGalleryScan:
         assert img.max() == 255
 
 # ====================
-# Define tests for viewer/utils/export.py
+# Define tests for explore/utils/export.py
 # ====================
 class TestExportFilteredCSV:
     def test_writes_only_included_rows(self, tmp_path):
@@ -502,7 +502,7 @@ class TestExportFilteredCSV:
         out = export_filtered_csv(_demo_joined_df(), {2: False}, src)
         assert set(pd.read_csv(out)['label']) == {1, 3, 4}
 
-    def test_output_name_follows_viewer_pattern(self, tmp_path):
+    def test_output_name_follows_explore_pattern(self, tmp_path):
         src = tmp_path / 'my_results.csv'
         src.write_text('placeholder\n')
         out = export_filtered_csv(_demo_joined_df(), {}, src)
@@ -517,7 +517,7 @@ class TestExportFilteredCSV:
         assert first.name == 'r_filtered.csv' and second.name == 'r_filtered-1.csv'
 
 # ====================
-# Define tests for viewer/utils/dispatch.py
+# Define tests for explore/utils/dispatch.py
 # ====================
 class TestResolveStreamlit:
     def test_explicit_path_that_exists(self, tmp_path):
@@ -540,7 +540,7 @@ class TestResolveStreamlit:
 
     def test_app_path_points_at_packaged_entrypoint(self):
         p = dispatchutil._app_path()
-        assert p.name == 'viewer.py' and p.parent.name == 'app' and p.exists()
+        assert p.name == 'explore.py' and p.parent.name == 'app' and p.exists()
 
 
 class TestResolvePort:

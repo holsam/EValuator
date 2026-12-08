@@ -1,6 +1,6 @@
 '''
 =======================================
-EValuator: VIEWER MESH BUILDING UTILITIES
+EValuator: EXPLORE MESH BUILDING UTILITIES
 =======================================
 '''
 

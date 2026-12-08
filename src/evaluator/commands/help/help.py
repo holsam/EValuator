@@ -24,7 +24,7 @@ _DOC_FILES: list[tuple[str, str]] = [
     ('model', '../../docs/model.md'),
     ('plot', '../../docs/plot.md'),
     ('tools', '../../docs/tools.md'),
-    ('viewer', '../../docs/viewer.md'),
+    ('explore', '../../docs/explore.md'),
     ('visualise', '../../docs/visualise.md'),
 ]
 

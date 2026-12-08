@@ -1,6 +1,6 @@
 '''
 =======================================
-EValuator: VIEWER ANALYSE/MODEL JOIN UTILITIES
+EValuator: EXPLORE ANALYSE/MODEL JOIN UTILITIES
 =======================================
 '''
 

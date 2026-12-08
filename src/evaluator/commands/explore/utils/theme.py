@@ -1,6 +1,6 @@
 '''
 =======================================
-EValuator: VIEWER COLOUR THEMES
+EValuator: EXPLORE COLOUR THEMES
 =======================================
 '''
 
@@ -18,8 +18,8 @@ from evaluator.utils.figures.theme import THEMES, DEFAULT_THEME, ROLE_KEYS, UI_K
 # Define constants
 # ====================
 # Session constants
-_SESSION_NAME = 'viewer_theme_name'
-_SESSION_OVERRIDES = 'viewer_theme_overrides'
+_SESSION_NAME = 'explore_theme_name'
+_SESSION_OVERRIDES = 'explore_theme_overrides'
 
 # ====================
 # Define functions for resolving active theme and Streamlit defaults

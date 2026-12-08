@@ -1,6 +1,6 @@
 '''
 =======================================
-EValuator: VIEWER GALLERY PAGE
+EValuator: EXPLORE GALLERY PAGE
 =======================================
 Configure the five pipeline stage directories, list the results resolved across them, and browse mid-slice previews of the available tomograms.
 '''
@@ -13,9 +13,9 @@ from pathlib import Path
 from PIL import Image
 
 # ====================
-# Import EValuator viewer utilities
+# Import EValuator explore utilities
 # ====================
-from evaluator.commands.viewer.utils.gallery import STAGES, default_stage_dirs, midslice_preview, scan_stage_dirs
+from evaluator.commands.explore.utils.gallery import STAGES, default_stage_dirs, midslice_preview, scan_stage_dirs
 
 # ====================
 # Cached scan: re-run only when a stage dir path or its mtime changes
@@ -90,7 +90,7 @@ if _row is not None and st.session_state.get('result_sets'):
 # ====================
 # PAGE SECTION: title/experiment directories
 # ====================
-st.title('EValuator Viewer')
+st.title('EValuator Explore')
 st.header('Experiment')
 
 _root_set = st.session_state.get('root_set', False)

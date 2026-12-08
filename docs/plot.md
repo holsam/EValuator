@@ -98,7 +98,7 @@ Results are written under the output directory (default: current working directo
 `plot` reads the following default values from the configuration file's `[plot]` section:
 - `default_sections` (default `["distributions", "qc", "scatter", "correlations"]`): sections run when neither `--section` nor `--all` is given
 - `fill_ratio_flag_threshold` (default `0.05`): `closure_fill_ratio` values below this are marked in the `qc` fill-ratio histogram and counted in `qc_summary.xlsx`
-- `theme` (default `"Okabe-Ito"`): figure colours; one of the viewer's named themes
+- `theme` (default `"Okabe-Ito"`): figure colours; one of the named themes in explore
 - `bin_width` (default `25.0`): histogram bin width in feature units, anchored at 0; `0` for automatic bins
 - `[plot.bin_width_overrides]`: per-feature bin widths replacing `bin_width`
 - `scatter_pairs`: the `[x, y]` feature pairs drawn by `scatter`

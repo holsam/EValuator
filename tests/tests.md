@@ -20,7 +20,7 @@
   - [unit/paths\_unit\_test.py](#unitpaths_unit_testpy)
   - [unit/plot\_unit\_test.py](#unitplot_unit_testpy)
   - [unit/results\_unit\_test.py](#unitresults_unit_testpy)
-  - [unit/viewer\_unit\_test.py](#unitviewer_unit_testpy)
+  - [unit/explore\_unit\_test.py](#unitexplore_unit_testpy)
   - [integration/analyse\_integration\_test.py](#integrationanalyse_integration_testpy)
   - [integration/config\_integration\_test.py](#integrationconfig_integration_testpy)
   - [integration/label\_integration\_test.py](#integrationlabel_integration_testpy)
@@ -32,7 +32,7 @@
 The EValuator test suite uses [pytest](https://docs.pytest.org) and [pytest-cov](https://pytest-cov.readthedocs.io) and is organised into three sections:
 - **Unit tests:** fast, in-memory tests for individual functions.
     - Most use small numpy arrays or point clouds constructed inline in fixtures/helpers, so no MRC files are read or written.
-    - These cover measurement/geometry/filtering/IO helpers, MRC utilities, path utilities, the batch-processing helper, the pydantic-based configuration system, visualisation display utilities, label merge/geometric-proxy heuristics, the model least-squares fitting and reconstruction code, the plot command's input resolution and R dispatch logic, and the viewer command's helpers.
+    - These cover measurement/geometry/filtering/IO helpers, MRC utilities, path utilities, the batch-processing helper, the pydantic-based configuration system, visualisation display utilities, label merge/geometric-proxy heuristics, the model least-squares fitting and reconstruction code, the plot command's input resolution and R dispatch logic, and the explore command's helpers.
 - **Integration tests:** tests that call top-level command functions (`label_components`, `analyse`, `model_evs`, `run_plot`) and pipeline-level config handling.
     - Most are called against real MRC files on disk (via the synthetic test data described in [Test data](#test-data) below) and assert on the content of the output files or directories.
     - `integration/plot_integration_test.py` additionally requires `Rscript` on `PATH` and is skipped automatically when it is absent.
@@ -59,7 +59,7 @@ tests/
     mrc_unit_test.py                     # unit tests for utils/mrc.py
     paths_unit_test.py                   # unit tests for utils/paths.py
     plot_unit_test.py                    # unit tests for commands/plot/*
-    viewer_unit_test.py                  # unit tests for commands/viewer/utils/*
+    explore_unit_test.py                  # unit tests for commands/explore/utils/*
   integration/
     analyse_integration_test.py          # integration tests for analyse
     config_integration_test.py           # integration tests for pipeline-level config resolution
@@ -863,8 +863,8 @@ Tests for `evaluator.utils.results`.
 </details>
 <br>
 
-### `unit/viewer_unit_test.py`
-Tests for `evaluator.commands.viewer.utils.*`.
+### `unit/explore_unit_test.py`
+Tests for `evaluator.commands.explore.utils.*`.
 
 <details>
 <summary>Test Descriptions</summary>
@@ -962,7 +962,7 @@ Tests for `evaluator.commands.viewer.utils.*`.
 |---|---|
 | `test_writes_only_included_rows` | Only rows whose label maps to `include=True` are written. |
 | `test_missing_flag_defaults_to_included` | A label absent from the flag dict is treated as included. |
-| `test_output_name_follows_viewer_pattern` | The output filename is `<stem>_filtered.csv` beside the source CSV. |
+| `test_output_name_follows_explore_pattern` | The output filename is `<stem>_filtered.csv` beside the source CSV. |
 | `test_second_export_increments_suffix` | A second export appends a `-1` suffix. |
 
 #### `TestResolveStreamlit`
@@ -972,7 +972,7 @@ Tests for `evaluator.commands.viewer.utils.*`.
 | `test_explicit_path_missing_raises` | An explicit, non-existent path raises `StreamlitNotFoundError`. |
 | `test_falls_back_to_path_lookup` | With no explicit path, resolution falls back to `shutil.which('streamlit')`. |
 | `test_not_on_path_raises` | `streamlit` not found on `PATH` raises `StreamlitNotFoundError`. |
-| `test_app_path_points_at_packaged_entrypoint` | `_app_path()` points at the packaged `app/viewer.py` and it exists. |
+| `test_app_path_points_at_packaged_entrypoint` | `_app_path()` points at the packaged `app/explore.py` and it exists. |
 
 #### `TestResolvePort`
 | Test | What it checks |
@@ -1270,11 +1270,11 @@ CLI tests using `typer.testing.CliRunner`.
 | `test_existing_config_interactive` | `-i` against an existing config drives stepwise prompting. |
 | `test_pointed_directly_at_file` | Pointing directly at a `.toml` file opens the editor for that exact file. |
 
-#### `TestViewerCLI`
+#### `TestExploreCLI`
 
 | Test | What it checks |
 |---|---|
-| `test_help_exits_zero` | `evaluator viewer --help` exits 0. |
+| `test_help_exits_zero` | `evaluator explore --help` exits 0. |
 | `test_nonexistent_root_exits_nonzero` | A non-existent root argument exits non-zero. |
 | `test_root_must_be_a_directory` | A file passed as the root argument exits non-zero. |
 | `test_defaults_to_cwd_and_dispatches` | With no argument, the command resolves the streamlit binary and dispatches (Streamlit launch mocked). |

@@ -1,6 +1,6 @@
 '''
 =======================================
-EValuator: VIEWER RESULTS PLOT BUILDERS
+EValuator: EXPLORE RESULTS PLOT BUILDERS
 =======================================
 '''
 

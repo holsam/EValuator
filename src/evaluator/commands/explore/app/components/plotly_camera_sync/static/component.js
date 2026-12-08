@@ -24,7 +24,7 @@
     figure.layout.scene.dragmode = args.interactive ? "orbit" : false;
     figure.layout.margin = figure.layout.margin || { l: 0, r: 0, t: 0, b: 0 };
     // No explicit camera so need Plotly to provide user's current orientation across re-renders
-    figure.layout.uirevision = "viewer";
+    figure.layout.uirevision = "explore";
 
     const config = { displayModeBar: !!args.interactive, scrollZoom: !!args.interactive };
 

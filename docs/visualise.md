@@ -10,7 +10,7 @@ The `visualise` command generates visual outputs from MRC data. It has six subco
 | [`overlay`](#overlay) | Tomogram MRC + labelled MRC + analyse CSV | Colour-coded EV overlay image, optionally with measured diameters |
 | [`figure`](#figure) | Tomogram MRC + labelled MRC + analyse CSV | One slice as a static figure (`.png`, `.svg` or `.pdf`) with a sidecar JSON |
 | [`regenerate`](#regenerate) | Figure sidecar JSON | The figure drawn again |
-| [`gui`](#gui) | Tomogram MRC + labelled MRC + analyse CSV | Interactive viewer with figure export |
+| [`gui`](#gui) | Tomogram MRC + labelled MRC + analyse CSV | Interactive diameter check with figure export |
 
 `movie` and `isoview` are standalone tools for quick data inspection and can be used independently at any point. `overlay`, `figure` and `gui` are the final step of the EValuator workflow, intended for visual validation of the `analyse` pipeline results.
 
@@ -351,7 +351,7 @@ Options:
 
 ### Overview
 
-Opens an interactive viewer for checking each measured diameter by eye against the vesicle it came from. It needs the `gui` extra, for example `uv tool install '.[gui]'`.
+Opens an interactive window for checking each measured diameter by eye against the vesicle it came from. It needs the `gui` extra, for example `uv tool install '.[gui]'`.
 
 ### Usage
 

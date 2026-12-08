@@ -53,18 +53,18 @@ def checkUniqueFileName(
         label    →<orig_name>_overlay-<overlay_style>.<fmt>
         overlay  → <orig_name>_overlay-<overlay_style>.<fmt>
         visualise→ <orig_name>_<vis_out>.<fmt>
-        viewer   → <orig_name>_filtered.csv
+        explore   → <orig_name>_filtered.csv
     '''
     naming_patterns = {
         "label": ''.join([orig_name, "_overlay-", overlay_style]),
         "overlay": ''.join([orig_name, "_overlay-", overlay_style]),
         "visualise": ''.join([orig_name, "_", vis_out]),
-        "viewer": ''.join([orig_name, "_filtered"])
+        "explore": ''.join([orig_name, "_filtered"])
     }
     out_fmt = {
         "label": ''.join([".", fmt]),
         "overlay": ''.join([".", fmt]),
         "visualise": ''.join([".", fmt]),
-        "viewer": ".csv"
+        "explore": ".csv"
     }
     return unique_path(out_dir, naming_patterns[command], out_fmt[command])

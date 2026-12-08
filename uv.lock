@@ -347,7 +347,7 @@ plot = [
     { name = "openpyxl" },
     { name = "plotly" },
 ]
-viewer = [
+explore = [
     { name = "plotly" },
     { name = "streamlit" },
 ]
@@ -373,13 +373,13 @@ requires-dist = [
     { name = "pathlib", specifier = ">=1.0.1" },
     { name = "platformdirs", specifier = ">=4.9.4" },
     { name = "plotly", marker = "extra == 'plot'", specifier = ">=6.0" },
-    { name = "plotly", marker = "extra == 'viewer'", specifier = ">=6.0" },
+    { name = "plotly", marker = "extra == 'explore'", specifier = ">=6.0" },
     { name = "pydantic", specifier = ">=2.13.4" },
     { name = "pyside6-essentials", marker = "extra == 'gui'", specifier = ">6.9" },
     { name = "rich", specifier = ">=14.3.3" },
     { name = "scikit-image", specifier = ">=0.26.0" },
     { name = "scipy", specifier = ">=1.17.1" },
-    { name = "streamlit", marker = "extra == 'viewer'", specifier = ">=1.57" },
+    { name = "streamlit", marker = "extra == 'explore'", specifier = ">=1.57" },
     { name = "textual", specifier = ">=8.2.8" },
     { name = "tomli-w", specifier = ">=1.2.0" },
     { name = "tomlkit", specifier = ">=0.15.0" },
@@ -387,7 +387,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.24.1" },
     { name = "typing", specifier = ">=3.10.0.0" },
 ]
-provides-extras = ["viewer", "plot", "gui"]
+provides-extras = ["explore", "plot", "gui"]
 
 [package.metadata.requires-dev]
 dev = [

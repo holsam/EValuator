@@ -1,6 +1,6 @@
 '''
 =======================================
-EValuator: VIEWER GALLERY SCANNING UTILITIES
+EValuator: EXPLORE GALLERY SCANNING UTILITIES
 =======================================
 '''
 

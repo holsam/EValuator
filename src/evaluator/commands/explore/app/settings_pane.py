@@ -1,6 +1,6 @@
 '''
 =======================================
-EValuator: VIEWER SETTINGS PANE
+EValuator: EXPLORE SETTINGS PANE
 =======================================
 '''
 
@@ -10,15 +10,15 @@ EValuator: VIEWER SETTINGS PANE
 import streamlit as st
 
 # ====================
-# Import internal viewer utilities
+# Import internal explore utilities
 # ====================
-from evaluator.commands.viewer.utils import theme as themeutil
+from evaluator.commands.explore.utils import theme as themeutil
 
 # ====================
 # Define constants
 # ====================
-_NAME = 'viewer_theme_name'
-_OVERRIDES = 'viewer_theme_overrides'
+_NAME = 'explore_theme_name'
+_OVERRIDES = 'explore_theme_overrides'
 
 # ====================
 # Define functions for creating settings pane

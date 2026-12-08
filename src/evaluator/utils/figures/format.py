@@ -1,6 +1,6 @@
 '''
 =======================================
-EValuator: VIEWER COLUMN-NAME FORMATTING
+EValuator: EXPLORE COLUMN-NAME FORMATTING
 =======================================
 '''
 

@@ -1,6 +1,6 @@
 '''
 =======================================
-EValuator: INTERACTIVE VESICLE VIEWER
+EValuator: INTERACTIVE VESICLE EXPLORER
 =======================================
 '''
 
@@ -14,23 +14,23 @@ from typing import Annotated, Optional
 # ====================
 # Import EValuator utilities
 # ====================
-from evaluator.commands.viewer import viewer as viewerFuncs
+from evaluator.commands.explore import explore as exploreFuncs
 
 # ====================
-# Initialise typer as evaluatorViewer
+# Initialise typer as evaluatorExplore
 # ====================
-evaluatorViewer = typer.Typer(
+evaluatorExplore = typer.Typer(
     add_completion=False,
 )
 
 # ====================
-# Define command: viewer
+# Define command: explore
 # ====================
-@evaluatorViewer.command(rich_help_panel='Component Visualisation')
-def viewer(
+@evaluatorExplore.command(rich_help_panel='Component Visualisation')
+def explore(
     root: Annotated[
         Optional[Path],
-        typer.Argument(help='Root directory to scan for evaluator output (label/model/analyse); can also be chosen from within the viewer', exists=True, file_okay=False, dir_okay=True)
+        typer.Argument(help='Root directory to scan for evaluator output (label/model/analyse); can also be chosen from within the explorer', exists=True, file_okay=False, dir_okay=True)
     ] = None,
     port: Annotated[
         int,
@@ -42,6 +42,6 @@ def viewer(
     ] = None,
 ):
     '''
-    Launch the interactive 3D vesicle viewer
+    Launch the interactive 3D vesicle explorer
     '''
-    viewerFuncs.launch_viewer(root or Path.cwd(), port=port, streamlit_bin=streamlit_bin)
+    exploreFuncs.launch_explore(root or Path.cwd(), port=port, streamlit_bin=streamlit_bin)

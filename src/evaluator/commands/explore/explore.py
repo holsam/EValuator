@@ -1,6 +1,6 @@
 '''
 =======================================
-EValuator: VIEWER LAUNCH ORCHESTRATION
+EValuator: EXPLORE LAUNCH ORCHESTRATION
 =======================================
 '''
 
@@ -10,14 +10,14 @@ EValuator: VIEWER LAUNCH ORCHESTRATION
 from pathlib import Path
 
 # ====================
-# Import EValuator viewer utilities
+# Import EValuator explore utilities
 # ====================
-from evaluator.commands.viewer.utils import dispatch
+from evaluator.commands.explore.utils import dispatch
 
 # ====================
 # Define launch function
 # ====================
-def launch_viewer(root: Path, port: int, streamlit_bin: Path | None) -> None:
+def launch_explore(root: Path, port: int, streamlit_bin: Path | None) -> None:
     streamlit_bin = dispatch.resolve_streamlit(streamlit_bin)
     port = dispatch.resolve_port(port)
     dispatch.dispatch(streamlit_bin, root_dir=root, port=port)

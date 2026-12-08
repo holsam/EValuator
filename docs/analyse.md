@@ -84,7 +84,7 @@ Each metric is computed on a random subsample of each component's voxels, set by
 
 Results are written under `evaluator/analyse/` in the output directory (default: current working directory), one file per labelled input: `<name>_analyse_results.csv` (or `.json`, following `format` under `[output]` in your configuration file). Run parameters are either saved alongside the output file as `<name>_analyse_results.params.toml` (for CSV output) or inline under `parameters` (for JSON output).
 
-Unless `--no-collation` is passed (or `collate = false` under `[output]`), a combined `analyse_results_all.csv` (or `.json`) holding every row is written when the run finishes. It is rebuilt from all per-tomogram files in the directory, so it also includes tomograms from earlier runs. It is an export for spreadsheets and external scripts; `evaluator plot`, `visualise` and `viewer` read the per-tomogram files directly (or any single results file you point them at).
+Unless `--no-collation` is passed (or `collate = false` under `[output]`), a combined `analyse_results_all.csv` (or `.json`) holding every row is written when the run finishes. It is rebuilt from all per-tomogram files in the directory, so it also includes tomograms from earlier runs. It is an export for spreadsheets and external scripts; `evaluator plot`, `visualise` and `explore` read the per-tomogram files directly (or any single results file you point them at).
 
 Rerunning `analyse` overwrites a tomogram's results file.
 ### Output columns
