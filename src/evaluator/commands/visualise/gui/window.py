@@ -4,14 +4,18 @@ EValuator: visualise gui window
 
 # Import external dependencies
 import numpy
+from collections import OrderedDict
 from collections.abc import Callable
+from concurrent.futures import Future
+from functools import partial
 from pathlib import Path
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QPushButton, QRadioButton, QSlider, QTabWidget, QVBoxLayout, QWidget
 from PySide6.QtCore import Qt
 
 # Import internal EValuator objects
 from evaluator.commands.visualise.gui.canvas import SliceCanvas
+from evaluator.commands.visualise.gui.jobs import Jobs
 from evaluator.commands.visualise.gui import sources as sourceutil
 from evaluator.commands.visualise.utils import export as exportutil
 from evaluator.commands.visualise.utils import render as renderutil
@@ -28,7 +32,7 @@ SEGMENTATION_PRESETS: tuple[int, ...] = (1, 2)
 # DIAMETER_PRESETS: presets that draw diameter circles
 DIAMETER_PRESETS: tuple[int, ...] = (2, 3)
 
-# CACHE_SIZE: rendered slices kept so scrolling back is instant
+# CACHE_SIZE: rendered slices kept, the window of slices around the current one is rendered ahead of time
 CACHE_SIZE: int = 64
 
 # Loader: open a scene from one source's files and its analyse csv table name
@@ -36,6 +40,11 @@ Loader = Callable[[Path, Path | None, Path, str], renderutil.Scene]
 
 # CSV_FILTER: file dialog filter for the analyse csv
 CSV_FILTER: str = 'Analyse results (*.csv *.json);;All files (*)'
+
+# _render_slice: draw one slice with its layers, returns RGBA pixels; runs on a worker thread
+def _render_slice(scene: renderutil.Scene, key: tuple[int, renderutil.Layers], params: VisualiseConfig) -> numpy.ndarray:
+    z, layers = key
+    return renderutil.figure_to_array(renderutil.render_slice(scene, z, layers, params))
 
 # MainWindow: sources tab to pick the directory and csv, visualise tab to open tomograms and check diameters
 class MainWindow(QMainWindow):
@@ -53,7 +62,18 @@ class MainWindow(QMainWindow):
         self.current: sourceutil.Source | None = None
         self.scene: renderutil.Scene | None = None
         self.table_name = ''
-        self._cache: dict[tuple[int, renderutil.Layers], numpy.ndarray] = {}
+        # worker threads for loads and renders, results arrive on the Qt thread
+        self.jobs = Jobs()
+        self.jobs.done.connect(self._on_done)
+        self.jobs.failed.connect(self._on_failed)
+        # _gen: bumped for every new scene, renders from older scenes are dropped
+        self._gen = 0
+        # _load_seq: bumped for every load or rescan, loads that were overtaken are dropped
+        self._load_seq = 0
+        # _cache: rendered RGBA slices, least recently used first
+        self._cache: OrderedDict[tuple[int, renderutil.Layers], numpy.ndarray] = OrderedDict()
+        # _pending: renders queued or running, by slice key
+        self._pending: dict[tuple[int, renderutil.Layers], Future] = {}
         self.tabs = QTabWidget()
         self.setCentralWidget(self.tabs)
         self._build_sources_tab()
@@ -140,18 +160,82 @@ class MainWindow(QMainWindow):
         preset = self.group.checkedId()
         return renderutil.Layers(segmentation=preset in SEGMENTATION_PRESETS, diameters=preset in DIAMETER_PRESETS, diameter_text=preset in DIAMETER_PRESETS and self.text_box.isChecked(), scale_bar=self.scale_box.isChecked())
 
-    # refresh: draw current slice and layers on canvas, nothing until a tomogram is open
+    # refresh: show current slice from cache if rendered, otherwise it appears when its render finishes; neighbours are warmed either way
     def refresh(self) -> None:
         if self.scene is None:
             return
         z, layers = self.slider.value(), self.layers()
-        key = (z, layers)
-        if key not in self._cache:
-            if len(self._cache) >= CACHE_SIZE:
-                self._cache.pop(next(iter(self._cache)))
-            self._cache[key] = renderutil.figure_to_array(renderutil.render_slice(self.scene, z, layers, self.params))
-        self.canvas.set_image(self._cache[key])
         self.z_label.setText(f'z = {z} of {self.scene.n_z - 1}')
+        key = (z, layers)
+        if key in self._cache:
+            self._cache.move_to_end(key)
+            self.canvas.set_image(self._cache[key])
+        self._prefetch(z, layers)
+
+    # _prefetch: queue renders for the slices nearest z, dropping queued renders that are no longer wanted
+    def _prefetch(self, z: int, layers: renderutil.Layers) -> None:
+        if self.scene is None:
+            return
+        # nearest first, so the current slice is rendered before its neighbours
+        order = [z]
+        for step in range(1, CACHE_SIZE // 2 + 1):
+            order.extend(k for k in (z + step, z - step) if 0 <= k < self.scene.n_z)
+        wanted = [(k, layers) for k in order[:CACHE_SIZE]]
+        wanted_set = set(wanted)
+        # running renders cannot be cancelled, they finish and fill the cache
+        for key in [k for k in self._pending if k not in wanted_set]:
+            if self._pending[key].cancel():
+                del self._pending[key]
+        for key in wanted:
+            if key not in self._cache and key not in self._pending:
+                token = ('render', self._gen, key)
+                future = self.jobs.submit(self.jobs.render_pool, token, partial(_render_slice, self.scene, key, self.params))
+                # a render that already finished has delivered its result, so it is not kept as pending
+                if not future.done():
+                    self._pending[key] = future
+
+    # _current_key: key of the slice on screen, None until a tomogram is open
+    def _current_key(self) -> tuple[int, renderutil.Layers] | None:
+        if self.scene is None:
+            return None
+        return (self.slider.value(), self.layers())
+
+    # _on_done: a render or load finished on the Qt thread, results from superseded scenes or loads are dropped
+    def _on_done(self, token: tuple, result: object) -> None:
+        if token[0] == 'load':
+            _, seq, source = token
+            if seq == self._load_seq:
+                self._end_load()
+                self.current = source
+                self._apply(result, source.name)
+                self.statusBar().showMessage(f'loaded {source.tomogram.name}', 5000)
+            return
+        _, gen, key = token
+        if gen != self._gen:
+            return
+        self._pending.pop(key, None)
+        self._cache[key] = result
+        self._cache.move_to_end(key)
+        while len(self._cache) > CACHE_SIZE:
+            self._cache.popitem(last=False)
+        if key == self._current_key():
+            self.canvas.set_image(result)
+
+    # _on_failed: a load or render raised, the error goes to the status bar and the current tomogram stays open
+    def _on_failed(self, token: tuple, message: str) -> None:
+        if token[0] == 'load':
+            if token[1] == self._load_seq:
+                self._end_load()
+                self.statusBar().showMessage(f'load failed: {message}', 10000)
+            return
+        _, gen, key = token
+        if gen == self._gen:
+            self._pending.pop(key, None)
+            self.statusBar().showMessage(f'render failed: {message}', 10000)
+
+    # _end_load: the tomogram list is usable again
+    def _end_load(self) -> None:
+        self.source_list.setEnabled(True)
 
     # export: write figure as shown, offscreen at export resolution, with its sidecar
     def export(self) -> None:
@@ -227,28 +311,33 @@ class MainWindow(QMainWindow):
         labelled = sum(s.labelled is not None for s in self.sources)
         self.summary_label.setText(f'{len(self.sources)} tomograms in csv, {found} with a tomogram, {labelled} with a labelled file' if self.sources else 'choose the analyse csv and both directories')
         self.current = None
+        # an in-flight load is now stale: its result is dropped when it arrives
+        self._load_seq += 1
+        self._end_load()
         self._apply(None, '')
 
-    # _open_row: open the tomogram at row of the list, keeping the current one if the load fails
+    # _open_row: load the tomogram at row of the list in the background, the current one stays open until it arrives
     def _open_row(self, row: int) -> None:
         if row < 0 or row >= len(self.sources) or self.csv is None:
             return
         source = self.sources[row]
         if source.tomogram is None:
             return
-        try:
-            scene = self.loader(source.tomogram, source.labelled, self.csv, source.name)
-        except Exception as e:
-            self.statusBar().showMessage(f'load failed: {e}', 10000)
-            return
-        self.current = source
-        self._apply(scene, source.name)
-        self.statusBar().showMessage(f'loaded {source.tomogram.name}', 5000)
+        self._load_seq += 1
+        # the list is locked while loading, so a second load cannot start before this one finishes
+        self.source_list.setEnabled(False)
+        self.statusBar().showMessage(f'loading {source.tomogram.name}...')
+        load = partial(self.loader, source.tomogram, source.labelled, self.csv, source.name)
+        self.jobs.submit(self.jobs.load_pool, ('load', self._load_seq, source), load)
 
-    # _apply: take a new scene (or none) and set every visualise control to match it
+    # _apply: take a new scene (or none) and set every visualise control to match it, renders for the old scene are dropped
     def _apply(self, scene: renderutil.Scene | None, table_name: str) -> None:
         self.scene, self.table_name = scene, table_name
-        self._cache = {}
+        self._gen += 1
+        for future in self._pending.values():
+            future.cancel()
+        self._pending = {}
+        self._cache = OrderedDict()
         loaded = scene is not None
         has_seg = loaded and scene.seg is not None
         has_voxel = loaded and scene.voxel_size_nm is not None
@@ -276,6 +365,11 @@ class MainWindow(QMainWindow):
     # _step: move the slice slider, clamped to its range by the slider
     def _step(self, steps: int) -> None:
         self.slider.setValue(self.slider.value() + steps)
+
+    # closeEvent: drop queued work when the window closes, a running load or render finishes first
+    def closeEvent(self, event: QCloseEvent) -> None:
+        self.jobs.shutdown()
+        super().closeEvent(event)
 
 # run: show the window and block until it closes
 def run(params: VisualiseConfig, *, out_dir: Path, loader: Loader, labelled_dir: Path | None, tomogram_dir: Path | None, csv: Path | None) -> int:

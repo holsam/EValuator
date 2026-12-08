@@ -3,7 +3,7 @@ EValuator: unit tests for visualise gui, run offscreen
 '''
 
 # Import external dependencies
-import os, pandas, pytest
+import os, pandas, pytest, time
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 pytest.importorskip('PySide6')
 from functools import partial
@@ -44,9 +44,20 @@ def make_window(tmp_path, *, with_labelled: bool = True) -> MainWindow:
     window._set_csv(csv)
     return window
 
-# open_first: select the first tomogram in the visualise list
+# settle: run the Qt event loop until background loads and renders have landed, the list is unlocked and nothing is pending
+def settle(window: MainWindow, timeout: float = 30.0) -> None:
+    end = time.time() + timeout
+    while time.time() < end:
+        QApplication.processEvents()
+        if window.source_list.isEnabled() and not window._pending:
+            return
+        time.sleep(0.005)
+    raise TimeoutError('background work did not settle')
+
+# open_first: select the first tomogram in the visualise list and wait for it to open
 def open_first(window: MainWindow) -> None:
     window.source_list.setCurrentRow(0)
+    settle(window)
 
 # window: gui over one tomogram in a source directory, opened
 @pytest.fixture
@@ -132,6 +143,10 @@ class TestLayers:
         window.radios[1].setChecked(True)
         assert not window.layers().diameter_text
 
+    def test_prefetch_warms_slices_around_the_current_one(self, window):
+        layers = window.layers()
+        assert {(9, layers), (10, layers), (11, layers)} <= set(window._cache)
+
     def test_canvas_shows_the_slice_at_native_size(self, window):
         assert window.canvas.image_size() == (60, 40)
 
@@ -144,10 +159,19 @@ class TestLayers:
             window.slider.setValue(z)
             for i in (0, 1, 2):
                 window.radios[i].setChecked(True)
+        settle(window)
         assert len(window._cache) <= 64
 
 # Define opening and no-labelled-volume tests
 class TestOpening:
+    def test_overtaken_load_is_dropped(self, app, tmp_path):
+        window = make_window(tmp_path)
+        window.source_list.setCurrentRow(0)
+        # a rescan while the load is running makes its result stale
+        window._rescan()
+        settle(window)
+        assert window.scene is None and window.current is None
+
     def test_nothing_is_drawn_until_a_tomogram_is_opened(self, app, tmp_path):
         window = make_window(tmp_path)
         assert window.scene is None and not window.slider.isEnabled() and not window.export_button.isEnabled()
@@ -171,6 +195,7 @@ class TestOpening:
             raise ValueError('bad csv')
         window.loader = broken
         window._open_row(0)
+        settle(window)
         assert window.current is not None and window.current.name == 'tomo_labelled.mrc'
         assert window.statusBar().currentMessage().startswith('load failed')
 
